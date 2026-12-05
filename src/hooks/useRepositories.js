@@ -134,6 +134,7 @@ export function useRepositories() {
     }
     hydrate();
     return () => { isMounted = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Auto-enrich repositories that have missing descriptions or need initial sync
@@ -141,7 +142,9 @@ export function useRepositories() {
     let isCancelled = false;
 
     // 1. Immediately backfill any missing description with smart description in local state
-    setRepositories(prev => {
+    queueMicrotask(() => {
+      if (isCancelled) return;
+      setRepositories(prev => {
       let changed = false;
       const updated = prev.map(repo => {
         if (!repo.description || repo.description === 'No description provided.') {
@@ -154,6 +157,7 @@ export function useRepositories() {
         return repo;
       });
       return changed ? updated : prev;
+      });
     });
 
     // 2. Background sync live GitHub metadata (stars, forks, language, upstream description)
@@ -338,6 +342,7 @@ export function useRepositories() {
     if (updatedRepo && isIndexedDBSupported()) {
       repositoryRepository.save(updatedRepo).catch(console.warn);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /**
@@ -348,6 +353,7 @@ export function useRepositories() {
     if (isIndexedDBSupported()) {
       repositoryRepository.delete(id).catch(console.warn);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /**
@@ -365,6 +371,7 @@ export function useRepositories() {
       }
       return updated;
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /**
@@ -382,6 +389,7 @@ export function useRepositories() {
       }
       return updated;
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /**
@@ -400,6 +408,7 @@ export function useRepositories() {
       }
       return updated;
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /**

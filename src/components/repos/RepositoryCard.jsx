@@ -71,10 +71,6 @@ export default function RepositoryCard({
   const [titleDraft, setTitleDraft] = useState(repo.customTitle || repo.name);
 
   useEffect(() => {
-    setTitleDraft(repo.customTitle || repo.name);
-  }, [repo.customTitle, repo.name]);
-
-  useEffect(() => {
     if (!dropdownOpen) return;
     function handleClickOutside(e) {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
@@ -113,7 +109,6 @@ export default function RepositoryCard({
   const statusOptions = PRIMARY_REPO_STATUSES.some(s => s.id === currentStatus)
     ? PRIMARY_REPO_STATUSES
     : [...PRIMARY_REPO_STATUSES, { id: currentStatus, label: REPO_STATUSES[currentStatus]?.label || currentStatus }];
-  const langColor = LANGUAGE_COLORS[repo.primaryLanguage] || LANGUAGE_COLORS.Unknown;
   const StatusIcon = STATUS_ICON_MAP[currentStatus] || Inbox;
 
   const isSelected = bulkSelectedIds?.includes(repo.id);

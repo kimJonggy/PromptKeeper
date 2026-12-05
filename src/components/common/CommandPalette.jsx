@@ -12,6 +12,7 @@ import {
   Cloud, 
   Zap, 
   SunMedium, 
+  Moon,
   HardDrive,
   Palette,
   Plus,
@@ -45,6 +46,7 @@ export default function CommandPalette({
   onOpenRunner,
   onOpenIO,
   onToggleTheme,
+  onSetTheme,
   onOpenAuth,
   onSetAccent
 }) {
@@ -71,7 +73,9 @@ export default function CommandPalette({
     { id: 'act-add-bm', title: 'Add Website Bookmark', category: 'Commands', icon: <Bookmark size={15} />, action: onAddBookmark, keywords: ['add', 'bookmark', 'url', 'web', 'link', 'note'], hint: 'Web' },
     { id: 'act-cloud-sync', title: 'Cloud Synchronization & Account', category: 'Commands', icon: <Cloud size={15} />, action: onOpenAuth, keywords: ['cloud', 'sync', 'account', 'supabase', 'login', 'backup'], hint: 'Sync' },
     { id: 'act-studio', title: 'Open Prompt Forge Studio', category: 'Commands', icon: <Zap size={15} />, action: onOpenStudio, keywords: ['studio', 'forge', 'variables', 'test'], hint: 'Forge' },
-    { id: 'act-theme', title: 'Toggle Light / Dark Theme', category: 'Commands', icon: <SunMedium size={15} />, action: onToggleTheme, keywords: ['theme', 'dark', 'light', 'mode'], hint: 'Theme' },
+    { id: 'act-theme', title: 'Toggle Dark / Light Glass Theme', category: 'Theme', icon: <SunMedium size={15} />, action: onToggleTheme, keywords: ['theme', 'dark', 'light', 'glassy', 'glass', 'mode'], hint: 'Toggle' },
+    { id: 'act-theme-dark', title: 'Theme: Dark Glass', category: 'Theme', icon: <Moon size={15} />, action: () => onSetTheme && onSetTheme('dark'), keywords: ['theme', 'dark', 'glass', 'mode'], hint: 'Dark' },
+    { id: 'act-theme-light', title: 'Theme: Light Glass', category: 'Theme', icon: <SunMedium size={15} />, action: () => onSetTheme && onSetTheme('light'), keywords: ['theme', 'light', 'white', 'glass', 'mode'], hint: 'Light' },
     { id: 'act-accent-amber', title: 'Theme Accent: Obsidian Amber', category: 'Theme', icon: <Palette size={15} style={{ color: '#f0a532' }} />, action: () => onSetAccent && onSetAccent('amber'), keywords: ['accent', 'color', 'amber', 'gold', 'yellow', 'theme'], hint: 'Color' },
     { id: 'act-accent-emerald', title: 'Theme Accent: Emerald Matrix', category: 'Theme', icon: <Palette size={15} style={{ color: '#10b981' }} />, action: () => onSetAccent && onSetAccent('emerald'), keywords: ['accent', 'color', 'emerald', 'green', 'theme'], hint: 'Color' },
     { id: 'act-accent-violet', title: 'Theme Accent: Cyberpunk Violet', category: 'Theme', icon: <Palette size={15} style={{ color: '#8b5cf6' }} />, action: () => onSetAccent && onSetAccent('violet'), keywords: ['accent', 'color', 'violet', 'purple', 'neon', 'theme'], hint: 'Color' },

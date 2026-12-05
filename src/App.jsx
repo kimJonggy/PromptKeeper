@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import logoImg from './assets/logo.png';
 import { 
   Menu, 
@@ -14,26 +14,27 @@ import {
 import Sidebar from './components/Sidebar.jsx';
 import PromptCard from './components/PromptCard.jsx';
 import DetailPanel from './components/DetailPanel.jsx';
-import ImportExportModal from './components/ImportExportModal.jsx';
+const ImportExportModal = lazy(() => import('./components/ImportExportModal.jsx'));
 import PromptModal from './components/PromptModal.jsx';
-import ForgeStudio from './components/ForgeStudio.jsx';
-import RepositoryHub from './components/repos/RepositoryHub.jsx';
-import BookmarkHub from './components/bookmarks/BookmarkHub.jsx';
-import InboxView from './components/inbox/InboxView.jsx';
-import SavedListsView from './components/lists/SavedListsView.jsx';
-import QuickSaveModal from './components/common/QuickSaveModal.jsx';
-import TagManagerModal from './components/common/TagManagerModal.jsx';
-import PromptVariableRunnerModal from './components/studio/PromptVariableRunnerModal.jsx';
-import PromptOptimizerModal from './components/studio/PromptOptimizerModal.jsx';
-import RepoReadmeDrawerModal from './components/repos/RepoReadmeDrawerModal.jsx';
+const ForgeStudio = lazy(() => import('./components/ForgeStudio.jsx'));
+const RepositoryHub = lazy(() => import('./components/repos/RepositoryHub.jsx'));
+const BookmarkHub = lazy(() => import('./components/bookmarks/BookmarkHub.jsx'));
+const InboxView = lazy(() => import('./components/inbox/InboxView.jsx'));
+const SavedListsView = lazy(() => import('./components/lists/SavedListsView.jsx'));
+const QuickSaveModal = lazy(() => import('./components/common/QuickSaveModal.jsx'));
+const TagManagerModal = lazy(() => import('./components/common/TagManagerModal.jsx'));
+const PromptVariableRunnerModal = lazy(() => import('./components/studio/PromptVariableRunnerModal.jsx'));
+const PromptOptimizerModal = lazy(() => import('./components/studio/PromptOptimizerModal.jsx'));
+const RepoReadmeDrawerModal = lazy(() => import('./components/repos/RepoReadmeDrawerModal.jsx'));
 import BulkActionBar from './components/common/BulkActionBar.jsx';
 import CommandPalette from './components/common/CommandPalette.jsx';
 import MobileBottomNav from './components/common/MobileBottomNav.jsx';
-import AuthModal from './components/auth/AuthModal.jsx';
-import FinanceBentoDemo from './components/ui/FinanceBentoDemo.jsx';
+const AuthModal = lazy(() => import('./components/auth/AuthModal.jsx'));
+const FinanceBentoDemo = lazy(() => import('./components/ui/FinanceBentoDemo.jsx'));
 import { Toast, ConfirmModal } from './components/UI.jsx';
 import OnboardingModal from './components/OnboardingModal.jsx';
 import ErrorBoundary from './components/common/ErrorBoundary.jsx';
+import LiquidFilters from './components/LiquidFilters.jsx';
 import { useKeyboard } from './hooks.js';
 import { useApp } from './context/AppContext.jsx';
 
@@ -47,7 +48,7 @@ const SORT_OPTIONS = [
 export default function App() {
   const {
     search, setSearch, sort, setSort, catFilter, setCatFilter, modelFilter, setModelFilter, tagFilter, setTagFilter,
-    sidebarOpen, setSidebarOpen, fabOpen, setFabOpen,
+    sidebarOpen, setSidebarOpen,
     showModal, setShowModal, showIO, setShowIO, isStudioView, setIsStudioView,
     copySuccess, setCopySuccess, confirmConfig, setConfirmConfig, setActiveId,
     filtered, hasFilters, activePrompt, onboardingDone,
@@ -60,13 +61,13 @@ export default function App() {
     bookmarks, addBookmark, updateBookmark, deleteBookmark,
     toggleFavoriteBookmark, togglePinBookmark, updateBookmarkStatus,
     bookmarkStatusCounts, bookmarkCategoryCounts,
-    prompts, commandPaletteOpen, setCommandPaletteOpen, toggleTheme,
+    prompts, commandPaletteOpen, setCommandPaletteOpen, setTheme, toggleTheme,
     authModalOpen, setAuthModalOpen, setAccent,
     quickSaveOpen, setQuickSaveOpen,
     tagManagerOpen, setTagManagerOpen,
     runnerPrompt, closeRunner, openRunner,
     optimizerConfig, closeOptimizer, openOptimizer,
-    readmeRepo, closeReadme, openReadme,
+    readmeRepo, closeReadme,
     bulkSelectedIds, setBulkSelectedIds,
     recentItems
   } = useApp();
@@ -78,8 +79,7 @@ export default function App() {
       setActiveId(null); 
       setShowModal(false); 
       setShowIO(false); 
-      setSidebarOpen(false); 
-      setFabOpen(false);
+      setSidebarOpen(false);
       setIsStudioView(false);
       setCommandPaletteOpen(false);
       setQuickSaveOpen(false);
@@ -98,7 +98,10 @@ export default function App() {
   };
 
   return (
-    <div className="app-shell" style={{ height: '100%', overflow: 'hidden', background: 'var(--bg-app)', color: 'var(--text-primary)' }}>
+    <Suspense fallback={null}>
+      <LiquidFilters />
+      <div className="glassy-backdrop" aria-hidden="true" />
+      <div className="app-shell" style={{ height: '100%', overflow: 'hidden', background: 'var(--bg-app)', color: 'var(--text-primary)' }}>
       <div className={`sidebar-overlay ${sidebarOpen ? 'open' : ''}`} onClick={() => setSidebarOpen(false)} />
       <Sidebar />
 
@@ -713,6 +716,7 @@ export default function App() {
         }}
         onOpenIO={() => setShowIO(true)}
         onToggleTheme={toggleTheme}
+        onSetTheme={setTheme}
         onOpenAuth={() => setAuthModalOpen(true)}
         onSetAccent={setAccent}
       />
@@ -765,5 +769,6 @@ export default function App() {
       {/* Mobile Bottom Navigation */}
       <MobileBottomNav />
     </div>
+    </Suspense>
   );
 }

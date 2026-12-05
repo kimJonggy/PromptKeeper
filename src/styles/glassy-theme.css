@@ -1,0 +1,379 @@
+/* ═══════════════════════════════════════════════════════════════
+ * PromptKeeper 2.0 — Global Liquid Glass UI (GlassyUI Optics)
+ * Ported from alexburlis/glassyui.
+ * Applies everywhere across BOTH Dark and Light themes.
+ * ═══════════════════════════════════════════════════════════════ */
+
+:root,
+[data-theme="dark"],
+[data-theme="glassy"] {
+  color-scheme: dark;
+
+  /* ── GlassyUI Core Dark Optical Tokens ──────────────────────── */
+  --lg-bg: #1c1c1e;
+  --lg-panel: rgba(255, 255, 255, 0.045);
+  --lg-foreground: #f5f5f7;
+  --lg-muted-foreground: #e5e5ea;
+  --lg-border: rgba(245, 245, 247, 0.18);
+  --lg-control-surface: rgba(245, 245, 247, 0.08);
+  --lg-control-surface-hover: rgba(245, 245, 247, 0.14);
+  --lg-overlay-surface: rgba(36, 36, 42, 0.56);
+  --lg-scrim: rgba(10, 10, 14, 0.42);
+
+  --lg-glass-blur: 20px;
+  --lg-glass-sat: 1.8;
+  --lg-glass-contrast: 0.94;
+  --lg-glass-brightness: 1.02;
+
+  --lg-glass-rim:
+    inset 0 0 12px -4px rgba(255, 255, 255, 0.07),
+    inset 1.5px 2px 1px -2px rgba(255, 255, 255, 0.34),
+    inset -1.5px -1.5px 1px -2px rgba(255, 255, 255, 0.2),
+    inset -0.3px -1px 4px 0 rgba(0, 0, 0, 0.16),
+    inset 0 3px 4px -2px rgba(0, 0, 0, 0.18);
+
+  --lg-shadow: 0 1px 2px rgba(0, 0, 0, 0.22), 0 8px 24px -4px rgba(0, 0, 0, 0.32);
+  --lg-shadow-raised: 0 2px 6px rgba(0, 0, 0, 0.24), 0 28px 56px -16px rgba(0, 0, 0, 0.58);
+  --lg-input-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.26), inset 0 -1px 0 rgba(255, 255, 255, 0.07);
+  --lg-input-bg: rgba(0, 0, 0, 0.26);
+  --lg-input-bg-focus: rgba(0, 0, 0, 0.38);
+
+  --lg-noise-image: url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"%3E%3Cfilter id="grain"%3E%3CfeTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" stitchTiles="stitch"/%3E%3CfeColorMatrix type="saturate" values="0"/%3E%3C/filter%3E%3Crect width="120" height="120" filter="url(%23grain)" opacity="0.5"/%3E%3C/svg%3E');
+
+  /* ── PromptKeeper Dark Glass Token Mapping ──────────────────── */
+  --bg-app: transparent;
+  --bg: #1c1c1e;
+  --bg-sidebar: rgba(255, 255, 255, 0.038);
+  --bg-sidebar-footer: rgba(255, 255, 255, 0.025);
+  --bg-surface: rgba(255, 255, 255, 0.035);
+  --bg-surface-hover: rgba(255, 255, 255, 0.07);
+  --bg-surface-active: rgba(255, 255, 255, 0.11);
+  --bg-card: rgba(255, 255, 255, 0.05);
+  --bg-card-hover: rgba(255, 255, 255, 0.085);
+  --bg-panel: rgba(30, 30, 34, 0.7);
+  --bg-sub: rgba(255, 255, 255, 0.06);
+  --bg-glass: rgba(255, 255, 255, 0.055);
+  --bg-glass-hover: rgba(255, 255, 255, 0.1);
+
+  --border-subtle: rgba(245, 245, 247, 0.14);
+  --border-medium: rgba(245, 245, 247, 0.26);
+
+  --text-primary: #f5f5f7;
+  --text-secondary: rgba(245, 245, 247, 0.74);
+  --text-tertiary: rgba(245, 245, 247, 0.48);
+
+  --btn-subtle-bg: rgba(255, 255, 255, 0.07);
+  --btn-subtle-bg-hover: rgba(255, 255, 255, 0.13);
+  --btn-subtle-border: rgba(245, 245, 247, 0.16);
+  --btn-subtle-color: #f5f5f7;
+
+  --sidebar-active-bg: rgba(255, 255, 255, 0.1);
+  --sidebar-active-border: rgba(255, 255, 255, 0.2);
+  --sidebar-hover-bg: rgba(255, 255, 255, 0.055);
+
+  --bento-card-bg: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.08) 0%,
+    rgba(255, 255, 255, 0.03) 45%,
+    rgba(255, 255, 255, 0.045) 100%
+  );
+  --bento-card-hover-bg: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.115) 0%,
+    rgba(255, 255, 255, 0.045) 50%,
+    rgba(255, 255, 255, 0.068) 100%
+  );
+  --bento-card-border: rgba(245, 245, 247, 0.16);
+  --bento-card-border-hover: rgba(245, 245, 247, 0.3);
+  --bento-rim-shadow: var(--lg-glass-rim);
+  --bento-rim-hover:
+    var(--lg-glass-rim),
+    0 16px 36px -10px rgba(0, 0, 0, 0.55),
+    0 0 22px var(--accent-muted);
+
+  --shadow-sm: var(--lg-shadow);
+  --shadow-soft: var(--lg-shadow-raised);
+  --shadow-rim: var(--lg-glass-rim);
+  --shadow-rim-hover: var(--bento-rim-hover);
+
+  --ide-bg: rgba(28, 28, 30, 0.72);
+  --ide-sidebar: rgba(255, 255, 255, 0.038);
+}
+
+[data-theme="light"],
+.light-theme {
+  color-scheme: light;
+
+  /* ── GlassyUI Core Light Optical Tokens ─────────────────────── */
+  --lg-bg: #f4f5f8;
+  --lg-panel: rgba(255, 255, 255, 0.54);
+  --lg-foreground: #222224;
+  --lg-muted-foreground: #505055;
+  --lg-border: rgba(0, 0, 0, 0.11);
+  --lg-control-surface: rgba(255, 255, 255, 0.62);
+  --lg-control-surface-hover: rgba(255, 255, 255, 0.86);
+  --lg-overlay-surface: rgba(255, 255, 255, 0.68);
+  --lg-scrim: rgba(15, 23, 42, 0.16);
+
+  --lg-glass-blur: 18px;
+  --lg-glass-sat: 1.65;
+  --lg-glass-contrast: 1;
+  --lg-glass-brightness: 1.04;
+
+  --lg-glass-rim:
+    inset 0 0 12px -4px rgba(255, 255, 255, 0.45),
+    inset 1.5px 2px 1px -2px rgba(255, 255, 255, 0.9),
+    inset -1.5px -1.5px 1px -2px rgba(255, 255, 255, 0.55),
+    inset -0.3px -1px 4px 0 rgba(0, 0, 0, 0.05),
+    inset 0 2px 4px -2px rgba(0, 0, 0, 0.06);
+
+  --lg-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 8px 24px -6px rgba(15, 23, 42, 0.12);
+  --lg-shadow-raised: 0 4px 12px rgba(0, 0, 0, 0.08), 0 28px 56px -16px rgba(15, 23, 42, 0.22);
+  --lg-input-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.07), inset 0 -1px 0 rgba(255, 255, 255, 0.75);
+  --lg-input-bg: rgba(255, 255, 255, 0.56);
+  --lg-input-bg-focus: rgba(255, 255, 255, 0.82);
+
+  /* ── PromptKeeper Light Glass Token Mapping ─────────────────── */
+  --bg-app: transparent;
+  --bg: #f4f5f8;
+  --bg-sidebar: rgba(255, 255, 255, 0.52);
+  --bg-sidebar-footer: rgba(255, 255, 255, 0.36);
+  --bg-surface: rgba(255, 255, 255, 0.48);
+  --bg-surface-hover: rgba(255, 255, 255, 0.68);
+  --bg-surface-active: rgba(255, 255, 255, 0.85);
+  --bg-card: rgba(255, 255, 255, 0.56);
+  --bg-card-hover: rgba(255, 255, 255, 0.78);
+  --bg-panel: rgba(255, 255, 255, 0.78);
+  --bg-sub: rgba(255, 255, 255, 0.58);
+  --bg-glass: rgba(255, 255, 255, 0.52);
+  --bg-glass-hover: rgba(255, 255, 255, 0.76);
+
+  --border-subtle: rgba(15, 23, 42, 0.1);
+  --border-medium: rgba(15, 23, 42, 0.18);
+
+  --text-primary: #1c1c1e;
+  --text-secondary: rgba(28, 28, 30, 0.72);
+  --text-tertiary: rgba(28, 28, 30, 0.5);
+
+  --btn-subtle-bg: rgba(255, 255, 255, 0.58);
+  --btn-subtle-bg-hover: rgba(255, 255, 255, 0.85);
+  --btn-subtle-border: rgba(15, 23, 42, 0.11);
+  --btn-subtle-color: #1c1c1e;
+
+  --sidebar-active-bg: rgba(255, 255, 255, 0.78);
+  --sidebar-active-border: rgba(15, 23, 42, 0.14);
+  --sidebar-hover-bg: rgba(255, 255, 255, 0.45);
+
+  --bento-card-bg: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.76) 0%,
+    rgba(255, 255, 255, 0.48) 55%,
+    rgba(255, 255, 255, 0.62) 100%
+  );
+  --bento-card-hover-bg: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.9) 0%,
+    rgba(255, 255, 255, 0.66) 55%,
+    rgba(255, 255, 255, 0.78) 100%
+  );
+  --bento-card-border: rgba(255, 255, 255, 0.75);
+  --bento-card-border-hover: rgba(15, 23, 42, 0.18);
+  --bento-rim-shadow: var(--lg-glass-rim);
+  --bento-rim-hover:
+    var(--lg-glass-rim),
+    0 16px 36px -10px rgba(15, 23, 42, 0.16),
+    0 0 18px var(--accent-muted);
+
+  --shadow-sm: var(--lg-shadow);
+  --shadow-soft: var(--lg-shadow-raised);
+  --shadow-rim: var(--lg-glass-rim);
+  --shadow-rim-hover: var(--bento-rim-hover);
+
+  --ide-bg: rgba(255, 255, 255, 0.65);
+  --ide-sidebar: rgba(255, 255, 255, 0.5);
+}
+
+/* ── Ambient Mesh Backdrop (gives glass something to bend) ────── */
+body {
+  background-color: var(--lg-bg);
+}
+
+.glassy-backdrop {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-color: #1c1c1e;
+  background-image:
+    radial-gradient(62% 54% at 14% 12%, var(--accent-muted) 0%, transparent 65%),
+    radial-gradient(50% 48% at 86% 18%, rgba(120, 183, 255, 0.14) 0%, transparent 62%),
+    radial-gradient(55% 55% at 74% 88%, rgba(155, 128, 255, 0.12) 0%, transparent 65%),
+    radial-gradient(48% 44% at 22% 84%, rgba(255, 255, 255, 0.045) 0%, transparent 60%);
+  transition: background-color 0.25s ease;
+}
+
+[data-theme="light"] .glassy-backdrop,
+.light-theme .glassy-backdrop {
+  background-color: #faf9f7;
+  background-image:
+    radial-gradient(60% 52% at 14% 12%, var(--accent-muted) 0%, transparent 64%),
+    radial-gradient(52% 48% at 88% 16%, rgba(59, 130, 246, 0.12) 0%, transparent 62%),
+    radial-gradient(54% 54% at 76% 86%, rgba(139, 92, 246, 0.10) 0%, transparent 64%),
+    radial-gradient(48% 44% at 20% 85%, rgba(255, 255, 255, 0.8) 0%, transparent 60%);
+}
+
+.glassy-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: var(--lg-noise-image);
+  opacity: 0.03;
+  mix-blend-mode: overlay;
+}
+
+.app-shell {
+  position: relative;
+  z-index: 1;
+}
+
+/* ── Glass Sidebar, Toolbars & Headers ──────────────────────── */
+.sidebar,
+.sidebar-mobile {
+  background: var(--bg-sidebar) !important;
+  -webkit-backdrop-filter: blur(var(--lg-glass-blur)) saturate(var(--lg-glass-sat)) contrast(var(--lg-glass-contrast));
+  backdrop-filter: blur(var(--lg-glass-blur)) saturate(var(--lg-glass-sat)) contrast(var(--lg-glass-contrast));
+  border-right: 1px solid var(--border-subtle) !important;
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.08), 8px 0 32px rgba(0, 0, 0, 0.16);
+}
+
+.mobile-header,
+.mobile-bottom-nav,
+.main-content > .hide-mobile,
+.ide-sidebar {
+  background: var(--bg-surface) !important;
+  -webkit-backdrop-filter: blur(var(--lg-glass-blur)) saturate(var(--lg-glass-sat));
+  backdrop-filter: blur(var(--lg-glass-blur)) saturate(var(--lg-glass-sat));
+  border-color: var(--border-subtle) !important;
+}
+
+/* ── Glass Cards, Bento Tiles & List Rows ───────────────────── */
+.card-hover,
+.prompt-card,
+.bento-card,
+.bento-tile,
+.repo-card,
+.bookmark-card {
+  background: var(--bento-card-bg);
+  -webkit-backdrop-filter: blur(var(--lg-glass-blur)) saturate(var(--lg-glass-sat)) brightness(var(--lg-glass-brightness));
+  backdrop-filter: blur(var(--lg-glass-blur)) saturate(var(--lg-glass-sat)) brightness(var(--lg-glass-brightness));
+  border: 1px solid var(--bento-card-border);
+  box-shadow: var(--lg-glass-rim), var(--lg-shadow);
+  transition: transform 0.2s cubic-bezier(0.32, 0.72, 0, 1),
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    background 0.2s ease;
+}
+
+.card-hover:hover,
+.prompt-card:hover,
+.bento-card:hover,
+.bento-tile:hover,
+.repo-card:hover,
+.bookmark-card:hover {
+  background: var(--bento-card-hover-bg);
+  border-color: var(--bento-card-border-hover);
+  box-shadow: var(--bento-rim-hover);
+}
+
+/* ── Elevated Glass Modals, Drawers, Menus & Command Palette ── */
+.modal-overlay {
+  background: var(--lg-scrim) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+.modal,
+.industrial-modal,
+.modal-overlay > div,
+.command-palette,
+.context-menu,
+.detail-panel,
+.detail-panel-mobile,
+.bulk-action-bar,
+.toast {
+  background: var(--lg-overlay-surface) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(1.75) !important;
+  backdrop-filter: blur(24px) saturate(1.75) !important;
+  border: 1px solid var(--border-medium) !important;
+  box-shadow: var(--lg-glass-rim), var(--lg-shadow-raised) !important;
+}
+
+.industrial-modal input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+.industrial-modal textarea,
+.industrial-modal select,
+.modal-overlay input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+.modal-overlay textarea,
+.modal-overlay select {
+  background: var(--lg-input-bg) !important;
+  border-color: var(--border-subtle) !important;
+  box-shadow: var(--lg-input-shadow);
+}
+
+/* ── Slab Glass Buttons & Recessed Glass Inputs ─────────────── */
+.btn-g {
+  background: var(--btn-subtle-bg);
+  -webkit-backdrop-filter: blur(12px) saturate(1.5);
+  backdrop-filter: blur(12px) saturate(1.5);
+  border: 1px solid var(--btn-subtle-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 2px 6px rgba(0, 0, 0, 0.12);
+}
+
+.btn-g:hover {
+  background: var(--btn-subtle-bg-hover);
+  border-color: var(--border-medium);
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+textarea,
+select {
+  background: var(--lg-input-bg) !important;
+  border-color: var(--border-subtle) !important;
+  box-shadow: var(--lg-input-shadow);
+  color: var(--text-primary);
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
+textarea:focus,
+select:focus {
+  border-color: var(--border-focus) !important;
+  background: var(--lg-input-bg-focus) !important;
+}
+
+/* ── Reduced Transparency Accessibility Fallback ────────────── */
+@media (prefers-reduced-transparency: reduce) {
+  .sidebar,
+  .sidebar-mobile,
+  .mobile-header,
+  .mobile-bottom-nav,
+  .main-content > .hide-mobile,
+  .card-hover,
+  .prompt-card,
+  .bento-card,
+  .bento-tile,
+  .repo-card,
+  .bookmark-card,
+  .modal,
+  .industrial-modal,
+  .modal-overlay > div,
+  .command-palette,
+  .context-menu,
+  .detail-panel,
+  .detail-panel-mobile,
+  .bulk-action-bar,
+  .toast {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: var(--bg) !important;
+  }
+}

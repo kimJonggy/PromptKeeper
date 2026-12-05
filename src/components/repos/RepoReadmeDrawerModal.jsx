@@ -126,9 +126,12 @@ export default function RepoReadmeDrawerModal({
   useEffect(() => {
     let isMounted = true;
     if (isOpen && repo) {
-      setLoading(true);
-      setError('');
-      setReadmeText('');
+      queueMicrotask(() => {
+        if (!isMounted) return;
+        setLoading(true);
+        setError('');
+        setReadmeText('');
+      });
 
       fetchRepositoryReadme(repo.owner, repo.name)
         .then(text => {

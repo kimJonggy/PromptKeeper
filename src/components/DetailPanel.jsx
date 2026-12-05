@@ -577,7 +577,7 @@ export default function DetailPanel() {
                 whiteSpace: 'pre-wrap',
                 color: '#f4f4f5'
               }}>
-                <VarHighlight text={p.body} onVarClick={(name) => openRunner(p)} />
+                <VarHighlight text={p.body} onVarClick={() => openRunner(p)} />
               </div>
             </div>
 

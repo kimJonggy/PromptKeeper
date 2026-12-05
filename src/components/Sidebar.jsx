@@ -32,7 +32,7 @@ export default function Sidebar() {
     renameCategory: onRenameCat, deleteCategory: onDeleteCat,
     requestConfirm, activeNav, setActiveNav, sort, setSort, theme, toggleTheme,
     repositories, bookmarks, setCommandPaletteOpen, collectionStats, setAuthModalOpen,
-    setQuickSaveOpen, activePrompt, openRunner, openOptimizer, openStudio
+    setQuickSaveOpen, activePrompt, openRunner, openOptimizer
   } = useApp();
 
   const onClose = () => setSidebarOpen(false);
@@ -145,9 +145,9 @@ export default function Sidebar() {
             color: 'var(--text-secondary)',
             transition: 'background 0.15s ease'
           }}
-          title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`}
+          title={`Switch to ${theme === 'light' ? 'Dark' : 'Light'} Glass Mode`}
         >
-          {theme === 'dark' ? <SunMedium size={13} /> : <Moon size={13} />}
+          {theme === 'light' ? <Moon size={13} /> : <SunMedium size={13} />}
         </button>
       </div>
 

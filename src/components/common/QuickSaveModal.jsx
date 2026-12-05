@@ -138,6 +138,9 @@ export default function QuickSaveModal({ isOpen, onClose }) {
   const handleDiscardPrompts = () => {
     const next = activeBulkList.filter(item => item.type !== 'prompt');
     setItemsOverride(next);
+    if (bulkFilterTab === 'prompt') {
+      setBulkFilterTab('all');
+    }
     if (toast) toast(`Discarded non-link prompt blocks ✓`);
   };
 
@@ -430,7 +433,7 @@ export default function QuickSaveModal({ isOpen, onClose }) {
           </div>
 
           {/* Scrollable Content */}
-          <div style={{ flex: 1, overflowY: 'auto', padding: '20px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '20px', display: 'flex', flexDirection: 'column', gap: 16 }}>
 
             {/* Input textarea */}
             <div>

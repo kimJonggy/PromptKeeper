@@ -58,7 +58,7 @@ export default function PromptOptimizerModal({
 
   if (!isOpen) return null;
 
-  const { optimized, domain, improvements, scoreBoost, variables } = optimizationResult;
+  const { optimized, domain, improvements, scoreBoost } = optimizationResult;
 
   const originalCharCount = (initialText || '').length;
   const originalWordCount = (initialText || '').trim() ? (initialText || '').trim().split(/\s+/).length : 0;

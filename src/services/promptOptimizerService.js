@@ -47,7 +47,7 @@ export function detectPromptDomain(text) {
  *   scoreBoost: number
  * }}
  */
-export function optimizePrompt(originalText, preset = 'production', options = {}) {
+export function optimizePrompt(originalText, preset = 'production') {
   const trimmed = (originalText || '').trim();
   if (!trimmed) {
     return {

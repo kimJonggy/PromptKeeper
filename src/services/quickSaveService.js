@@ -214,7 +214,7 @@ export function parseBulkMixedInput(text) {
     }
 
     // Strip list numbers, bullets: "1. ", "2) ", "- ", "* ", "• "
-    const cleanedLine = line.replace(/^(\d+[\.\)]|[-*•>])\s+/, '').trim();
+    const cleanedLine = line.replace(/^(\d+[.)]|[-*•>])\s+/, '').trim();
 
     // Check if line is a Markdown Link: e.g. [React](https://github.com/facebook/react)
     const mdLinkMatch = line.match(/^[-*•]?\s*\[(.*?)\]\((https?:\/\/[^\s)]+)\)(.*)$/i);
@@ -247,7 +247,7 @@ export function parseBulkMixedInput(text) {
     const urlMatch = line.match(/(https?:\/\/[^\s]+|github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)/i);
     if (urlMatch) {
       const extractedUrl = urlMatch[1].replace(/[.,;:)]+$/, '');
-      const prefix = line.slice(0, urlMatch.index).replace(/^(\d+[\.\)]|[-*•>])\s*/, '').replace(/[:\-–—\s]+$/, '').trim();
+      const prefix = line.slice(0, urlMatch.index).replace(/^(\d+[.)]|[-*•>])\s*/, '').replace(/[:\-–—\s]+$/, '').trim();
       const suffix = line.slice(urlMatch.index + urlMatch[0].length).replace(/^[\s\-–—:]+/, '').trim();
       
       flushPrompt();

@@ -30,8 +30,7 @@ export default function PromptVariableRunnerModal({
 }) {
   const { toast, logRecentItem } = useApp() || {};
   const [copied, setCopied] = useState(false);
-  const [values, setValues] = useState({});
-  const [selectedRunner, setSelectedRunner] = useState('chatgpt');
+  const [values, setValues] = useState(() => ({ ...(prompt?.vals || {}) }));
 
   const promptTitle = prompt?.title || 'Prompt Runner';
   const promptBody = prompt?.body || '';
@@ -51,7 +50,7 @@ export default function PromptVariableRunnerModal({
       variables.forEach(v => {
         initialVals[v] = prompt?.vals?.[v] || '';
       });
-      setValues(initialVals);
+      queueMicrotask(() => setValues(initialVals));
     }
   }, [prompt, variables]);
 

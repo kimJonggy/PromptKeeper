@@ -116,19 +116,19 @@ export function AppProvider({ children }) {
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setTheme(prev => prev === 'light' ? 'dark' : 'light');
+    setTheme(prev => (prev === 'light' ? 'dark' : 'light'));
   }, [setTheme]);
 
-  // Handle dark / light theme attributes
+  // Handle dark / light theme attributes (both use GlassyUI liquid glass)
   useEffect(() => {
+    const root = document.documentElement;
+    root.classList.remove('light-theme', 'dark-theme', 'glassy-theme');
     if (theme === 'light') {
-      document.documentElement.classList.remove('dark-theme');
-      document.documentElement.classList.add('light-theme');
-      document.documentElement.setAttribute('data-theme', 'light');
+      root.classList.add('light-theme', 'glassy-theme');
+      root.setAttribute('data-theme', 'light');
     } else {
-      document.documentElement.classList.remove('light-theme');
-      document.documentElement.classList.add('dark-theme');
-      document.documentElement.setAttribute('data-theme', 'dark');
+      root.classList.add('dark-theme', 'glassy-theme');
+      root.setAttribute('data-theme', 'dark');
     }
   }, [theme]);
 
@@ -540,7 +540,7 @@ export function AppProvider({ children }) {
     isStudioView, setIsStudioView,
     viewMode, setViewMode,
     activeNav, setActiveNav,
-    theme, toggleTheme,
+    theme, setTheme, toggleTheme,
     accent, setAccent,
     confirmConfig, requestConfirm, setConfirmConfig,
     copySuccess, setCopySuccess,
@@ -586,7 +586,7 @@ export function AppProvider({ children }) {
     onboardingDone, handleOnboarding, toasts, toast, search, setSearch, catFilter, setCatFilter, tagFilter, setTagFilter,
     modelFilter, setModelFilter, sort, setSort, activeId, setActiveId, showModal, setShowModal, editPrompt, setEditPrompt,
     showIO, setShowIO, sidebarOpen, setSidebarOpen, fabOpen, setFabOpen, isStudioView, setIsStudioView, 
-    viewMode, setViewMode, activeNav, setActiveNav, theme, toggleTheme, accent, setAccent,
+    viewMode, setViewMode, activeNav, setActiveNav, theme, setTheme, toggleTheme, accent, setAccent,
     confirmConfig, requestConfirm, setConfirmConfig, copySuccess, setCopySuccess, commandPaletteOpen, setCommandPaletteOpen,
     authModalOpen, setAuthModalOpen,
     quickSaveOpen, setQuickSaveOpen, tagManagerOpen, setTagManagerOpen,

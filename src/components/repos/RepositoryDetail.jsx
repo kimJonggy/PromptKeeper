@@ -150,22 +150,21 @@ export default function RepositoryDetail({
         animation: 'slideInRight 0.2s cubic-bezier(0.16, 1, 0.3, 1)'
       }}
     >
-      {/* 1. Zen Micro-Actions Header (Single Clean Row) */}
+      {/* 1. Zen Micro-Actions Header (Two Clean Rows — prevents overlap) */}
       <div style={{
         padding: '14px 20px',
         borderBottom: '1px solid var(--border-subtle)',
         background: 'var(--bg-surface-hover)',
         display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 12,
+        flexDirection: 'column',
+        gap: 10,
         flexShrink: 0
       }}>
-        {/* Repo Icon & Full Name */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
-          <FolderGit2 size={18} style={{ color: repo.color || 'var(--color-blue)', flexShrink: 0 }} />
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 15.5, fontWeight: 700, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', letterSpacing: '-0.02em', display: 'flex', alignItems: 'center', gap: 6 }}>
+        {/* Row 1: Repo Title & Quick Icon Controls */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
+            <FolderGit2 size={18} style={{ color: repo.color || 'var(--color-blue)', flexShrink: 0 }} />
+            <div style={{ fontSize: 15.5, fontWeight: 700, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', letterSpacing: '-0.02em', display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
               <span style={{ fontSize: 11.5, color: 'var(--text-tertiary)', fontWeight: 500, fontFamily: 'Geist Mono, monospace', flexShrink: 0 }}>
                 {repo.owner} /
               </span>
@@ -173,205 +172,210 @@ export default function RepositoryDetail({
                 {repo.customTitle || repo.name}
               </span>
             </div>
-            <div style={{ fontSize: 10.5, color: 'var(--text-tertiary)', display: 'flex', alignItems: 'center', gap: 6, marginTop: 1, fontFamily: 'Geist Mono, monospace' }}>
-              <a 
-                href={repo.canonicalUrl} 
-                target="_blank" 
-                rel="noopener noreferrer" 
-                style={{ color: repo.color || 'var(--color-blue)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 3 }}
-              >
-                <span>GitHub</span>
-                <ExternalLink size={9} />
-              </a>
-              {repo.lastSyncedAt && (
-                <>
-                  <span>•</span>
-                  <span>Synced {new Date(repo.lastSyncedAt).toLocaleDateString()}</span>
-                </>
-              )}
-              {repo.latestRelease && (
-                <>
-                  <span>•</span>
-                  <span style={{ color: '#818cf8', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                    <Tag size={9} />
-                    {repo.latestRelease}
-                  </span>
-                </>
-              )}
-            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+            {/* Favorite */}
+            <button
+              onClick={() => onToggleFavorite(repo.id)}
+              title={repo.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+              style={{
+                background: repo.isFavorite ? 'rgba(234, 179, 8, 0.15)' : 'var(--btn-subtle-bg)',
+                color: repo.isFavorite ? '#eab308' : 'var(--text-secondary)',
+                border: '1px solid ' + (repo.isFavorite ? 'rgba(234, 179, 8, 0.4)' : 'var(--btn-subtle-border)'),
+                borderRadius: 10,
+                width: 30,
+                height: 30,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer'
+              }}
+            >
+              <Star size={13} fill={repo.isFavorite ? '#eab308' : 'none'} color={repo.isFavorite ? '#eab308' : 'currentColor'} />
+            </button>
+
+            {/* Pin */}
+            <button
+              onClick={() => onTogglePin(repo.id)}
+              title={repo.isPinned ? 'Unpin repository' : 'Pin repository'}
+              style={{
+                background: repo.isPinned ? 'rgba(56, 189, 248, 0.15)' : 'var(--btn-subtle-bg)',
+                color: repo.isPinned ? 'var(--color-cyan)' : 'var(--text-secondary)',
+                border: '1px solid ' + (repo.isPinned ? 'var(--color-cyan)' : 'var(--btn-subtle-border)'),
+                borderRadius: 10,
+                width: 30,
+                height: 30,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer'
+              }}
+            >
+              <Pin size={13} fill={repo.isPinned ? 'currentColor' : 'none'} />
+            </button>
+
+            {/* Delete */}
+            <button
+              onClick={handleDelete}
+              title="Delete repository"
+              style={{
+                background: 'rgba(239, 68, 68, 0.08)',
+                color: 'var(--danger)',
+                border: '1px solid rgba(239, 68, 68, 0.2)',
+                borderRadius: 10,
+                width: 30,
+                height: 30,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer'
+              }}
+            >
+              <Trash2 size={13} />
+            </button>
+
+            {/* Close */}
+            <button
+              onClick={onClose}
+              title="Close Inspector"
+              style={{
+                background: 'transparent',
+                color: 'var(--text-tertiary)',
+                border: 'none',
+                padding: 4,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                marginLeft: 2
+              }}
+            >
+              <X size={16} />
+            </button>
           </div>
         </div>
 
-        {/* Micro-Actions */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-          {/* README Drawer Trigger */}
-          <button
-            onClick={() => openReadme(repo)}
-            style={{
-              background: 'var(--btn-subtle-bg)',
-              border: '1px solid var(--btn-subtle-border)',
-              borderRadius: 10,
-              padding: '5px 9px',
-              fontSize: 11,
-              fontFamily: 'Geist Mono, monospace',
-              color: 'var(--text-primary)',
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4
-            }}
-            title="Preview README.md in app"
-          >
-            <BookOpen size={11} />
-            <span>README</span>
-          </button>
+        {/* Row 2: GitHub Metadata & Pill Actions */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+          <div style={{ fontSize: 10.5, color: 'var(--text-tertiary)', display: 'flex', alignItems: 'center', gap: 6, fontFamily: 'Geist Mono, monospace', flexWrap: 'wrap' }}>
+            <a 
+              href={repo.canonicalUrl} 
+              target="_blank" 
+              rel="noopener noreferrer" 
+              style={{ color: repo.color || 'var(--color-blue)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 3 }}
+            >
+              <span>GitHub</span>
+              <ExternalLink size={9} />
+            </a>
+            {repo.lastSyncedAt && (
+              <>
+                <span>•</span>
+                <span>Synced {new Date(repo.lastSyncedAt).toLocaleDateString()}</span>
+              </>
+            )}
+            {repo.latestRelease && (
+              <>
+                <span>•</span>
+                <span style={{ color: '#818cf8', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                  <Tag size={9} />
+                  {repo.latestRelease}
+                </span>
+              </>
+            )}
+          </div>
 
-          {/* Refresh / Sync */}
-          <button
-            onClick={handleRefresh}
-            disabled={refreshing}
-            style={{
-              background: 'var(--btn-subtle-bg)',
-              border: '1px solid var(--btn-subtle-border)',
-              borderRadius: 10,
-              padding: '5px 9px',
-              fontSize: 11,
-              fontFamily: 'Geist Mono, monospace',
-              color: refreshing ? 'var(--text-tertiary)' : 'var(--text-primary)',
-              cursor: refreshing ? 'wait' : 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4
-            }}
-            title="Refresh GitHub metadata"
-          >
-            <RefreshCw size={11} className={refreshing ? 'spin' : ''} />
-            <span>{refreshing ? 'Syncing...' : 'Sync'}</span>
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+            {/* README Drawer Trigger */}
+            <button
+              onClick={() => openReadme(repo)}
+              style={{
+                background: 'var(--btn-subtle-bg)',
+                border: '1px solid var(--btn-subtle-border)',
+                borderRadius: 10,
+                padding: '5px 9px',
+                fontSize: 11,
+                fontFamily: 'Geist Mono, monospace',
+                color: 'var(--text-primary)',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4
+              }}
+              title="Preview README.md in app"
+            >
+              <BookOpen size={11} />
+              <span>README</span>
+            </button>
 
-          {/* Copy Git Clone */}
-          <button
-            onClick={handleCopyClone}
-            title={copiedClone ? 'Cloned to clipboard!' : 'git clone repository'}
-            className={copiedClone ? 'copy-feedback-animated' : ''}
-            style={{
-              background: copiedClone ? 'rgba(52, 211, 153, 0.2)' : 'rgba(255, 255, 255, 0.06)',
-              color: copiedClone ? '#34d399' : 'rgba(255, 255, 255, 0.85)',
-              border: '1px solid ' + (copiedClone ? 'rgba(52, 211, 153, 0.4)' : 'rgba(255, 255, 255, 0.12)'),
-              borderRadius: 10,
-              padding: '5px 9px',
-              fontSize: 11,
-              cursor: 'pointer',
-              fontWeight: 600,
-              fontFamily: 'Geist Mono, monospace',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4
-            }}
-          >
-            {copiedClone ? <><Check size={11} strokeWidth={2.5} /> Cloned</> : <><Copy size={11} /> clone</>}
-          </button>
+            {/* Refresh / Sync */}
+            <button
+              onClick={handleRefresh}
+              disabled={refreshing}
+              style={{
+                background: 'var(--btn-subtle-bg)',
+                border: '1px solid var(--btn-subtle-border)',
+                borderRadius: 10,
+                padding: '5px 9px',
+                fontSize: 11,
+                fontFamily: 'Geist Mono, monospace',
+                color: refreshing ? 'var(--text-tertiary)' : 'var(--text-primary)',
+                cursor: refreshing ? 'wait' : 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4
+              }}
+              title="Refresh GitHub metadata"
+            >
+              <RefreshCw size={11} className={refreshing ? 'spin' : ''} />
+              <span>{refreshing ? 'Syncing...' : 'Sync'}</span>
+            </button>
 
-          {/* Copy Markdown Link */}
-          <button
-            onClick={handleCopyMd}
-            title={copiedMd ? 'Markdown link copied!' : 'Copy markdown link'}
-            className={copiedMd ? 'copy-feedback-animated' : ''}
-            style={{
-              background: copiedMd ? 'rgba(52, 211, 153, 0.2)' : 'rgba(255, 255, 255, 0.06)',
-              color: copiedMd ? '#34d399' : 'rgba(255, 255, 255, 0.85)',
-              border: '1px solid ' + (copiedMd ? 'rgba(52, 211, 153, 0.4)' : 'rgba(255, 255, 255, 0.12)'),
-              borderRadius: 10,
-              padding: '5px 9px',
-              fontSize: 11,
-              cursor: 'pointer',
-              fontWeight: 600,
-              fontFamily: 'Geist Mono, monospace',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4
-            }}
-          >
-            {copiedMd ? <><Check size={11} strokeWidth={2.5} /> Link</> : <><Link2 size={11} /> link</>}
-          </button>
+            {/* Copy Git Clone */}
+            <button
+              onClick={handleCopyClone}
+              title={copiedClone ? 'Cloned to clipboard!' : 'git clone repository'}
+              className={copiedClone ? 'copy-feedback-animated' : ''}
+              style={{
+                background: copiedClone ? 'rgba(52, 211, 153, 0.2)' : 'var(--btn-subtle-bg)',
+                color: copiedClone ? '#34d399' : 'var(--text-primary)',
+                border: '1px solid ' + (copiedClone ? 'rgba(52, 211, 153, 0.4)' : 'var(--btn-subtle-border)'),
+                borderRadius: 10,
+                padding: '5px 9px',
+                fontSize: 11,
+                cursor: 'pointer',
+                fontWeight: 600,
+                fontFamily: 'Geist Mono, monospace',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4
+              }}
+            >
+              {copiedClone ? <><Check size={11} strokeWidth={2.5} /> Cloned</> : <><Copy size={11} /> clone</>}
+            </button>
 
-          {/* Favorite */}
-          <button
-            onClick={() => onToggleFavorite(repo.id)}
-            title={repo.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-            style={{
-              background: repo.isFavorite ? 'rgba(234, 179, 8, 0.15)' : 'rgba(255, 255, 255, 0.06)',
-              color: repo.isFavorite ? '#eab308' : 'rgba(255, 255, 255, 0.7)',
-              border: '1px solid ' + (repo.isFavorite ? 'rgba(234, 179, 8, 0.4)' : 'rgba(255, 255, 255, 0.12)'),
-              borderRadius: 10,
-              width: 30,
-              height: 30,
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer'
-            }}
-          >
-            <Star size={13} fill={repo.isFavorite ? '#eab308' : 'none'} color={repo.isFavorite ? '#eab308' : 'currentColor'} />
-          </button>
-
-          {/* Pin */}
-          <button
-            onClick={() => onTogglePin(repo.id)}
-            title={repo.isPinned ? 'Unpin repository' : 'Pin repository'}
-            style={{
-              background: repo.isPinned ? 'rgba(56, 189, 248, 0.15)' : 'rgba(255, 255, 255, 0.06)',
-              color: repo.isPinned ? 'var(--color-cyan)' : 'rgba(255, 255, 255, 0.7)',
-              border: '1px solid ' + (repo.isPinned ? 'var(--color-cyan)' : 'rgba(255, 255, 255, 0.12)'),
-              borderRadius: 10,
-              width: 30,
-              height: 30,
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer'
-            }}
-          >
-            <Pin size={13} fill={repo.isPinned ? 'currentColor' : 'none'} />
-          </button>
-
-          {/* Delete */}
-          <button
-            onClick={handleDelete}
-            title="Delete repository"
-            style={{
-              background: 'rgba(239, 68, 68, 0.08)',
-              color: 'var(--danger)',
-              border: '1px solid rgba(239, 68, 68, 0.2)',
-              borderRadius: 10,
-              width: 30,
-              height: 30,
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer'
-            }}
-          >
-            <Trash2 size={13} />
-          </button>
-
-          {/* Close */}
-          <button
-            onClick={onClose}
-            title="Close Inspector"
-            style={{
-              background: 'transparent',
-              color: 'var(--text-tertiary)',
-              border: 'none',
-              padding: 4,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              marginLeft: 2
-            }}
-          >
-            <X size={16} />
-          </button>
+            {/* Copy Markdown Link */}
+            <button
+              onClick={handleCopyMd}
+              title={copiedMd ? 'Markdown link copied!' : 'Copy markdown link'}
+              className={copiedMd ? 'copy-feedback-animated' : ''}
+              style={{
+                background: copiedMd ? 'rgba(52, 211, 153, 0.2)' : 'var(--btn-subtle-bg)',
+                color: copiedMd ? '#34d399' : 'var(--text-primary)',
+                border: '1px solid ' + (copiedMd ? 'rgba(52, 211, 153, 0.4)' : 'var(--btn-subtle-border)'),
+                borderRadius: 10,
+                padding: '5px 9px',
+                fontSize: 11,
+                cursor: 'pointer',
+                fontWeight: 600,
+                fontFamily: 'Geist Mono, monospace',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4
+              }}
+            >
+              {copiedMd ? <><Check size={11} strokeWidth={2.5} /> Link</> : <><Link2 size={11} /> link</>}
+            </button>
+          </div>
         </div>
       </div>
 
