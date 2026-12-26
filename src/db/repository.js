@@ -504,6 +504,30 @@ export const collectionRepository = {
 };
 
 /**
+ * Deletes one resource by id, looking up which table owns it so only one
+ * delete mutation is queued.
+ * @param {string} id
+ * @returns {Promise<'prompt'|'repo'|'bookmark'|null>}
+ */
+export async function deleteResourceById(id) {
+  if (!isIndexedDBSupported()) return null;
+  const strId = String(id);
+  if (await db.prompts.get(strId)) {
+    await promptRepository.delete(strId);
+    return 'prompt';
+  }
+  if (await db.repositories.get(strId)) {
+    await repositoryRepository.delete(strId);
+    return 'repo';
+  }
+  if (db.bookmarks && await db.bookmarks.get(strId)) {
+    await bookmarkRepository.delete(strId);
+    return 'bookmark';
+  }
+  return null;
+}
+
+/**
  * Persists a full vault import/restore through the normal repositories so the
  * data survives reload and gets queued for cloud sync.
  * @param {{ prompts?: Array<Object>, repositories?: Array<Object>, bookmarks?: Array<Object> }} data

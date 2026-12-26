@@ -204,10 +204,11 @@ export async function migrateLegacyDataToIndexedDB({ force = false } = {}) {
     if (Array.isArray(sanitized.versions)) {
       sanitized.versions.forEach((v, vIdx) => {
         if (!v) return;
+        const versionNumber = v.version || (sanitized.versions.length - vIdx);
         promptVersionsToWrite.push({
-          id: generateUUID(),
+          id: ensureUUID(`${resourceId}:v:${versionNumber}:${vIdx}`),
           promptId: resourceId,
-          versionNumber: v.version || (sanitized.versions.length - vIdx),
+          versionNumber,
           title: v.title || sanitized.title,
           body: v.body || sanitized.body,
           notes: v.note || v.notes || '',

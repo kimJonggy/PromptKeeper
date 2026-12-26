@@ -14,7 +14,8 @@ import {
   repositoryRepository, 
   bookmarkRepository,
   collectionRepository,
-  collectionIdFromName
+  collectionIdFromName,
+  deleteResourceById
 } from '../db/repository.js';
 import { 
   migrateLegacyDataToIndexedDB, 
@@ -496,9 +497,7 @@ export function AppProvider({ children }) {
 
     if (isIndexedDBSupported()) {
       ids.forEach(id => {
-        promptRepository.delete(id).catch(console.warn);
-        repositoryRepository.delete(id).catch(console.warn);
-        bookmarkRepository.delete(id).catch(console.warn);
+        deleteResourceById(id).catch(console.warn);
       });
     }
   }, [setPrompts, setRepositories, setBookmarks]);

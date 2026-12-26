@@ -133,6 +133,23 @@ describe('Phase 4: IndexedDB Persistence & Migration Service', () => {
     expect(await db.prompts.count()).toBe(2);
   });
 
+  it('does not duplicate prompt versions when migration is rerun', async () => {
+    localStorage.setItem('pk_prompts_v2', JSON.stringify([
+      {
+        id: 'p-versioned',
+        title: 'Versioned Prompt',
+        body: 'Body',
+        category: 'General',
+        versions: [{ version: 1, title: 'Old', body: 'Old body', timestamp: 1700000000000, note: 'v1' }]
+      }
+    ]));
+    await migrateLegacyDataToIndexedDB();
+    expect(await db.promptVersions.count()).toBe(1);
+
+    await migrateLegacyDataToIndexedDB({ force: true });
+    expect(await db.promptVersions.count()).toBe(1);
+  });
+
   it('migrates legacy bookmarks with resources and collection links', async () => {
     localStorage.setItem('pk_bookmarks', JSON.stringify([
       {
