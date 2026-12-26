@@ -12,7 +12,9 @@ import { db, isIndexedDBSupported } from '../db/index.js';
 import { 
   promptRepository, 
   repositoryRepository, 
-  bookmarkRepository 
+  bookmarkRepository,
+  collectionRepository,
+  collectionIdFromName
 } from '../db/repository.js';
 import { 
   migrateLegacyDataToIndexedDB, 
@@ -441,7 +443,20 @@ export function AppProvider({ children }) {
       }
       return updated;
     });
-  }, [setPrompts, setRepositories, setBookmarks]);
+
+    if (isIndexedDBSupported() && listName && listName !== 'All') {
+      const cid = collectionIdFromName(listName);
+      if (categories.includes(listName)) {
+        collectionRepository.save({
+          id: cid,
+          name: listName,
+          color: categoryColors[listName],
+          position: categories.indexOf(listName)
+        }).catch(console.warn);
+      }
+      ids.forEach(id => collectionRepository.link(id, cid).catch(console.warn));
+    }
+  }, [setPrompts, setRepositories, setBookmarks, categories, categoryColors]);
 
   const bulkArchive = useCallback((ids) => {
     const idSet = new Set(ids.map(String));

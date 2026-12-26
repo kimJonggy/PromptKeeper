@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { db } from '../src/db/index.js';
 import { outboxService } from '../src/db/outboxService.js';
-import { promptRepository, repositoryRepository, bookmarkRepository } from '../src/db/repository.js';
+import { promptRepository, repositoryRepository, bookmarkRepository, collectionRepository } from '../src/db/repository.js';
 import { createFakeSupabase } from './helpers/fakeSupabase.js';
 
 const fakeRef = vi.hoisted(() => ({ current: null }));
@@ -316,6 +316,34 @@ describe('Audit fixes — Task 1: outbox, lock, status, user scoping', () => {
     expect(all).toHaveLength(2);
     expect(all.some(r => r.personalNotes === 'local edit')).toBe(true);
     expect(all.some(r => r.tags?.includes('sync-conflict') && r.personalNotes?.includes('remote edit'))).toBe(true);
+  });
+
+  it('pushes and pulls collections and resource links', async () => {
+    const prompt = await promptRepository.save({ title: 'Linked prompt', body: 'Body' });
+    const col = await collectionRepository.save({ name: 'Work', color: '#123456', position: 2 });
+    await collectionRepository.link(prompt.id, col.id);
+
+    await syncEngine.syncNow();
+
+    const cloudCol = (fake.tables.collections || []).find(c => c.id === col.id);
+    expect(cloudCol).toMatchObject({ name: 'Work', color: '#123456', position: 2, is_deleted: false });
+    expect(fake.tables.resource_collections).toHaveLength(1);
+    expect(fake.tables.resource_collections[0].resource_id).toBe(prompt.id);
+    expect(fake.tables.resource_collections[0].collection_id).toBe(col.id);
+
+    await clearDb();
+    localStorage.clear();
+    await syncEngine.syncNow();
+
+    expect((await collectionRepository.getAll()).some(c => c.name === 'Work')).toBe(true);
+    const links = await db.resourceCollections.toArray();
+    expect(links).toHaveLength(1);
+    expect(links[0].resourceId).toBe(prompt.id);
+    expect(links[0].collectionId).toBe(col.id);
+
+    await collectionRepository.unlink(prompt.id, col.id);
+    await syncEngine.syncNow();
+    expect(fake.tables.resource_collections).toHaveLength(0);
   });
 
   it('stores the pull cursor separate from the shared legacy key', async () => {
