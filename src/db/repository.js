@@ -135,18 +135,22 @@ export const promptRepository = {
           status: sanitized.status || null
         });
 
-        // If version snapshot history was passed, persist new ones
+        // Replace version snapshots for this prompt (stable ids, no duplicates)
         if (Array.isArray(sanitized.versions) && sanitized.versions.length > 0) {
-          const versionItems = sanitized.versions.map((v, i) => ({
-            id: v.id || generateUUID(),
-            promptId: resourceId,
-            versionNumber: v.version || (sanitized.versions.length - i),
-            title: v.title || sanitized.title,
-            body: v.body || sanitized.body,
-            notes: v.note || v.notes || '',
-            createdAt: v.timestamp || now,
-            commitMessage: v.note || 'Snapshot before update'
-          }));
+          const versionItems = sanitized.versions.map((v, i) => {
+            const versionNumber = v.version || (sanitized.versions.length - i);
+            return {
+              id: v.id ? ensureUUID(v.id) : ensureUUID(`${resourceId}:v:${versionNumber}:${i}`),
+              promptId: resourceId,
+              versionNumber,
+              title: v.title || sanitized.title,
+              body: v.body || sanitized.body,
+              notes: v.note || v.notes || '',
+              createdAt: v.timestamp || now,
+              commitMessage: v.note || 'Snapshot before update'
+            };
+          });
+          await db.promptVersions.where('promptId').equals(resourceId).delete();
           await db.promptVersions.bulkPut(versionItems);
         }
       }

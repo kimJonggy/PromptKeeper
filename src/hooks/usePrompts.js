@@ -5,6 +5,7 @@ import { promptRepository } from '../db/repository.js';
 import { isIndexedDBSupported } from '../db/index.js';
 import { STORAGE_DRIVER_KEY } from '../db/migrationService.js';
 import { syncEngine } from '../services/syncEngine.js';
+import { generateUUID } from '../utils/uuid.js';
 
 export function usePrompts({ 
   toast, 
@@ -74,29 +75,35 @@ export function usePrompts({
 
   const savePrompt = useCallback(p => {
     const finalPrompt = sanitizePrompt(p);
+    const exists = prompts.find(x => String(x.id) === String(finalPrompt.id));
     let recordToPersist = finalPrompt;
-    
-    setPrompts(prev => {
-      const exists = prev.find(x => String(x.id) === String(finalPrompt.id));
-      if (exists) {
-        let versions = Array.isArray(exists.versions) ? [...exists.versions] : [];
-        if (exists.body !== finalPrompt.body || exists.title !== finalPrompt.title) {
-          versions = [
-            {
-              version: versions.length + 1,
-              timestamp: Date.now(),
-              title: exists.title,
-              body: exists.body,
-              model: exists.model,
-              note: 'Snapshot before update'
-            },
-            ...versions
-          ];
-        }
-        recordToPersist = { ...finalPrompt, versions };
-        return prev.map(x => String(x.id) === String(finalPrompt.id) ? recordToPersist : x);
+
+    if (exists) {
+      let versions = Array.isArray(exists.versions) ? [...exists.versions] : [];
+      if (exists.body !== finalPrompt.body || exists.title !== finalPrompt.title) {
+        const maxVersion = versions.reduce((max, v) => Math.max(max, Number(v.version) || 0), 0);
+        versions = [
+          {
+            id: generateUUID(),
+            version: maxVersion + 1,
+            timestamp: Date.now(),
+            title: exists.title,
+            body: exists.body,
+            model: exists.model,
+            note: 'Snapshot before update'
+          },
+          ...versions
+        ];
       }
-      return [finalPrompt, ...prev];
+      recordToPersist = { ...finalPrompt, versions };
+    }
+
+    setPrompts(prev => {
+      const prevExists = prev.find(x => String(x.id) === String(recordToPersist.id));
+      if (prevExists) {
+        return prev.map(x => String(x.id) === String(recordToPersist.id) ? recordToPersist : x);
+      }
+      return [recordToPersist, ...prev];
     });
 
     // Dual-write to IndexedDB
@@ -110,7 +117,7 @@ export function usePrompts({
     if (setShowModal) setShowModal(false);
     if (setEditPrompt) setEditPrompt(null);
     if (toast) toast(p?.id && editPrompt ? 'Prompt updated ✓' : 'Prompt created ✓', 'violet');
-  }, [editPrompt, sanitizePrompt, setPrompts, setIsStudioView, setShowModal, setEditPrompt, toast]);
+  }, [prompts, editPrompt, sanitizePrompt, setPrompts, setIsStudioView, setShowModal, setEditPrompt, toast]);
 
   const deletePrompt = useCallback(id => {
     setPrompts(prev => prev
@@ -209,13 +216,21 @@ export function usePrompts({
     }
   }, [prompts, setPrompts, toast]);
 
-  const updatePrompt = useCallback(p => {
-    const cleaned = sanitizePrompt(p);
+  const updatePrompt = useCallback((idOrPrompt, updates = {}) => {
+    let target;
+    if (typeof idOrPrompt === 'string' || typeof idOrPrompt === 'number') {
+      const base = prompts.find(p => String(p.id) === String(idOrPrompt));
+      if (!base) return;
+      target = { ...base, ...(updates || {}) };
+    } else {
+      target = idOrPrompt;
+    }
+    const cleaned = sanitizePrompt(target);
     setPrompts(prev => prev.map(x => String(x.id) === String(cleaned.id) ? cleaned : x));
     if (isIndexedDBSupported()) {
       promptRepository.save(cleaned).catch(console.warn);
     }
-  }, [sanitizePrompt, setPrompts]);
+  }, [prompts, sanitizePrompt, setPrompts]);
 
   const renameTag = useCallback((oldTag, newTag) => {
     if (!newTag || oldTag === newTag) return;
@@ -253,8 +268,10 @@ export function usePrompts({
     setPrompts(prev => prev.map(p => {
       if (String(p.id) !== String(id)) return p;
       const currentVersions = Array.isArray(p.versions) ? [...p.versions] : [];
+      const maxVersion = currentVersions.reduce((max, v) => Math.max(max, Number(v.version) || 0), 0);
       const newSnapshot = {
-        version: currentVersions.length + 1,
+        id: generateUUID(),
+        version: maxVersion + 1,
         timestamp: Date.now(),
         title: p.title,
         body: p.body,
