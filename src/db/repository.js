@@ -76,6 +76,7 @@ export const promptRepository = {
         linkedRepoIds: p.linkedRepoIds || [],
         isPinned: Boolean(p.isPinned),
         status: p.status || null,
+        color: p.color || '',
         collections: resColMap.get(p.resourceId) || (p.category && p.category !== 'All' ? [p.category] : []),
         versions: promptVersions,
         currentVersion: p.currentVersion || 1
@@ -132,7 +133,8 @@ export const promptRepository = {
           linkedRepoIds: sanitized.linkedRepoIds || [],
           history: sanitized.history || [],
           isPinned: Boolean(sanitized.isPinned),
-          status: sanitized.status || null
+          status: sanitized.status || null,
+          color: sanitized.color || ''
         });
 
         // Replace version snapshots for this prompt (stable ids, no duplicates)
@@ -273,6 +275,11 @@ export const repositoryRepository = {
         isFavorite: Boolean(res.fav),
         isPinned: Boolean(repo.isPinned),
         defaultBranch: repo.defaultBranch || 'main',
+        color: repo.color || '',
+        subCategory: repo.subCategory || '',
+        category: repo.category || '',
+        customTitle: repo.customTitle || '',
+        latestRelease: repo.latestRelease || '',
         collections: resColMap.get(repo.resourceId) || []
       };
     });
@@ -323,7 +330,12 @@ export const repositoryRepository = {
         personalNotes: repo.personalNotes || '',
         tags: Array.isArray(repo.tags) ? repo.tags : [],
         isPinned: Boolean(repo.isPinned),
-        defaultBranch: repo.defaultBranch || 'main'
+        defaultBranch: repo.defaultBranch || 'main',
+        color: repo.color || '',
+        subCategory: repo.subCategory || '',
+        category: repo.category || '',
+        customTitle: repo.customTitle || '',
+        latestRelease: repo.latestRelease || ''
       });
     });
 
@@ -598,6 +610,8 @@ export const bookmarkRepository = {
         status: bm.status || 'inbox',
         isFavorite: Boolean(res.fav),
         isPinned: Boolean(bm.isPinned),
+        color: bm.color || '',
+        subCategory: bm.subCategory || '',
         createdAt: res.createdAt || Date.now(),
         updatedAt: res.updatedAt || Date.now(),
         collections: resColMap.get(bm.resourceId) || (bm.category && bm.category !== 'All' ? [bm.category] : []),
@@ -645,6 +659,8 @@ export const bookmarkRepository = {
         tags: Array.isArray(bm.tags) ? bm.tags : [],
         status: bm.status || 'inbox',
         isPinned: Boolean(bm.isPinned),
+        color: bm.color || '',
+        subCategory: bm.subCategory || '',
         linkedPromptIds: Array.isArray(bm.linkedPromptIds) ? bm.linkedPromptIds : [],
         linkedRepoIds: Array.isArray(bm.linkedRepoIds) ? bm.linkedRepoIds : []
       });
@@ -738,6 +754,8 @@ export const bookmarkRepository = {
         tags: Array.isArray(bm.tags) ? bm.tags : [],
         status: bm.status || 'inbox',
         isPinned: Boolean(bm.isPinned),
+        color: bm.color || '',
+        subCategory: bm.subCategory || '',
         linkedPromptIds: Array.isArray(bm.linkedPromptIds) ? bm.linkedPromptIds : [],
         linkedRepoIds: Array.isArray(bm.linkedRepoIds) ? bm.linkedRepoIds : []
       });

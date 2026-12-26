@@ -122,6 +122,7 @@ describe('Audit fixes — Task 1: outbox, lock, status, user scoping', () => {
       body: 'Body {{x}}',
       category: 'General',
       model: 'Claude',
+      color: '#f59e0b',
       tags: ['a'],
       created,
       presets: [{ name: 'Preset 1' }],
@@ -140,6 +141,7 @@ describe('Audit fixes — Task 1: outbox, lock, status, user scoping', () => {
     expect(cloudPrompt.history).toEqual([1, 2]);
     expect(cloudPrompt.is_pinned).toBe(true);
     expect(cloudPrompt.status).toBe('archived');
+    expect(cloudPrompt.color).toBe('#f59e0b');
     expect(fake.tables.prompt_versions).toHaveLength(1);
     const cloudRes = fake.tables.resources.find(r => r.id === saved.id);
     expect(cloudRes.created_at).toBe(new Date(created).toISOString());
@@ -157,7 +159,7 @@ describe('Audit fixes — Task 1: outbox, lock, status, user scoping', () => {
       model: 'Claude', tags: ['a'], uses: 2, current_version: 2, body: 'Pulled body', notes: 'n',
       thumbnail: null, images: [], presets: [{ name: 'P' }],
       variable_config: { types: { x: 'url' }, options: {} }, linked_prompt_id: null,
-      linked_repo_ids: [], history: [1, 2], is_pinned: true, status: 'archived'
+      linked_repo_ids: [], history: [1, 2], is_pinned: true, status: 'archived', color: '#22c55e'
     }];
     fake.tables.prompt_versions = [{
       id: '66666666-6666-4666-8666-666666666666', prompt_id: remoteId, user_id: 'user-1',
@@ -174,6 +176,7 @@ describe('Audit fixes — Task 1: outbox, lock, status, user scoping', () => {
     expect(local.history).toEqual([1, 2]);
     expect(local.isPinned).toBe(true);
     expect(local.status).toBe('archived');
+    expect(local.color).toBe('#22c55e');
     expect(local.created).toBe(Date.parse('2025-12-31T00:00:00.000Z'));
     expect(local.versions).toHaveLength(1);
     expect(local.versions[0].title).toBe('Old');

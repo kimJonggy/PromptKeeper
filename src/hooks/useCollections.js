@@ -38,6 +38,12 @@ export function useCollections({
     }).catch(err => console.warn('Failed saving collection to IndexedDB:', err));
   }, []);
 
+  const updateCollectionColor = useCallback((name, color) => {
+    if (!name || !color) return;
+    setCategoryColors(prev => ({ ...prev, [name]: color }));
+    persistCollection(name, color, categories.indexOf(name));
+  }, [setCategoryColors, persistCollection, categories]);
+
   // Hydrate collections from IndexedDB and refresh after a cloud pull.
   const loadCollections = useCallback(async () => {
     if (!isIndexedDBSupported()) return;
@@ -435,6 +441,7 @@ export function useCollections({
     setCollections: setCategories,
     collectionColors: categoryColors,
     setCollectionColors: setCategoryColors,
+    updateCollectionColor,
     addCollection,
     renameCollection,
     deleteCollection,

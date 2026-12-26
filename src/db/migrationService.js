@@ -197,7 +197,10 @@ export async function migrateLegacyDataToIndexedDB({ force = false } = {}) {
       variableConfig: sanitized.variableConfig || null,
       linkedPromptId: mappedLinkedPromptId,
       linkedRepoIds: sanitized.linkedRepoIds || [],
-      history: sanitized.history || []
+      history: sanitized.history || [],
+      isPinned: Boolean(sanitized.isPinned),
+      status: sanitized.status || null,
+      color: sanitized.color || ''
     });
 
     // Extract version history if present
@@ -288,7 +291,12 @@ export async function migrateLegacyDataToIndexedDB({ force = false } = {}) {
       personalNotes: repo.personalNotes || '',
       tags: Array.isArray(repo.tags) ? repo.tags : [],
       isPinned: Boolean(repo.isPinned),
-      defaultBranch: repo.defaultBranch || 'main'
+      defaultBranch: repo.defaultBranch || 'main',
+      color: repo.color || '',
+      subCategory: repo.subCategory || '',
+      category: repo.category || '',
+      customTitle: repo.customTitle || '',
+      latestRelease: repo.latestRelease || ''
     });
 
     // Map repo collections
@@ -348,6 +356,8 @@ export async function migrateLegacyDataToIndexedDB({ force = false } = {}) {
       tags: Array.isArray(bm.tags) ? bm.tags : [],
       status: bm.status || 'inbox',
       isPinned: Boolean(bm.isPinned),
+      color: bm.color || '',
+      subCategory: bm.subCategory || '',
       linkedPromptIds: Array.isArray(bm.linkedPromptIds) ? bm.linkedPromptIds : [],
       linkedRepoIds: Array.isArray(bm.linkedRepoIds) ? bm.linkedRepoIds : []
     });

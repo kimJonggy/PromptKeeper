@@ -248,7 +248,8 @@ class SyncEngine {
       linked_repo_ids: Array.isArray(p.linkedRepoIds) ? p.linkedRepoIds : [],
       history: Array.isArray(p.history) ? p.history : [],
       is_pinned: Boolean(p.isPinned),
-      status: p.status || null
+      status: p.status || null,
+      color: p.color || ''
     });
     if (promptErr) throw promptErr;
 
@@ -323,7 +324,12 @@ class SyncEngine {
       personal_notes: r.personalNotes || '',
       tags: Array.isArray(r.tags) ? r.tags : [],
       is_pinned: Boolean(r.isPinned),
-      default_branch: r.defaultBranch || 'main'
+      default_branch: r.defaultBranch || 'main',
+      color: r.color || '',
+      sub_category: r.subCategory || '',
+      category: r.category || '',
+      custom_title: r.customTitle || '',
+      latest_release: r.latestRelease || ''
     });
     if (repoErr) throw repoErr;
   }
@@ -371,6 +377,8 @@ class SyncEngine {
       tags: Array.isArray(b.tags) ? b.tags : [],
       status: b.status || 'inbox',
       is_pinned: Boolean(b.isPinned),
+      color: b.color || '',
+      sub_category: b.subCategory || '',
       linked_prompt_ids: Array.isArray(b.linkedPromptIds) ? b.linkedPromptIds : [],
       linked_repo_ids: Array.isArray(b.linkedRepoIds) ? b.linkedRepoIds : []
     });
@@ -501,7 +509,8 @@ class SyncEngine {
               variableConfig: pData.variable_config || null,
               history: pData.history || [],
               isPinned: Boolean(pData.is_pinned),
-              status: pData.status || null
+              status: pData.status || null,
+              color: pData.color || ''
             }, { skipOutbox: true });
             pulledCount++;
           } else {
@@ -526,6 +535,7 @@ class SyncEngine {
               currentVersion: pData.current_version || 1,
               isPinned: Boolean(pData.is_pinned),
               status: pData.status || null,
+              color: pData.color || '',
               created: r.created_at ? new Date(r.created_at).getTime() : undefined
             }, { skipOutbox: true });
 
@@ -584,7 +594,12 @@ class SyncEngine {
               tags: [...(repoData.tags || []), 'sync-conflict'],
               isFavorite: Boolean(r.fav),
               isPinned: Boolean(repoData.is_pinned),
-              defaultBranch: repoData.default_branch
+              defaultBranch: repoData.default_branch,
+              color: repoData.color || '',
+              subCategory: repoData.sub_category || '',
+              category: repoData.category || '',
+              customTitle: repoData.custom_title || '',
+              latestRelease: repoData.latest_release || ''
             }, { skipOutbox: true });
             pulledCount++;
           } else {
@@ -610,7 +625,12 @@ class SyncEngine {
               tags: repoData.tags || [],
               isFavorite: Boolean(r.fav),
               isPinned: Boolean(repoData.is_pinned),
-              defaultBranch: repoData.default_branch
+              defaultBranch: repoData.default_branch,
+              color: repoData.color || '',
+              subCategory: repoData.sub_category || '',
+              category: repoData.category || '',
+              customTitle: repoData.custom_title || '',
+              latestRelease: repoData.latest_release || ''
             }, { skipOutbox: true });
             pulledCount++;
           }
@@ -640,6 +660,8 @@ class SyncEngine {
               status: bData.status,
               isPinned: Boolean(bData.is_pinned),
               isFavorite: false,
+              color: bData.color || '',
+              subCategory: bData.sub_category || '',
               createdAt: Date.now(),
               updatedAt: Date.now(),
               linkedPromptIds: bData.linked_prompt_ids || [],
@@ -659,6 +681,8 @@ class SyncEngine {
               status: bData.status || 'inbox',
               isPinned: Boolean(bData.is_pinned),
               isFavorite: Boolean(r.fav),
+              color: bData.color || '',
+              subCategory: bData.sub_category || '',
               createdAt: r.created_at ? new Date(r.created_at).getTime() : undefined,
               updatedAt: r.updated_at ? new Date(r.updated_at).getTime() : Date.now(),
               linkedPromptIds: bData.linked_prompt_ids || [],

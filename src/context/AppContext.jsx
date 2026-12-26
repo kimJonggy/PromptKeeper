@@ -166,6 +166,7 @@ export function AppProvider({ children }) {
   const { 
     collections: categories, setCollections: setCategories,
     collectionColors: categoryColors, setCollectionColors: setCategoryColors, 
+    updateCollectionColor,
     addCollection: addCategory, renameCollection: renameCategory,
     deleteCollection: deleteCategory, reorderCollection: reorderCategory,
     assignResourceToCollection, removeResourceFromCollection,
@@ -178,7 +179,7 @@ export function AppProvider({ children }) {
   const { 
     modelColors, setModelColors, addModel, updateModelColor, 
     renameModel, deleteModel 
-  } = useModels({ toast, setPrompts, modelFilter, setModelFilter });
+  } = useModels({ toast, prompts, setPrompts, modelFilter, setModelFilter });
 
   const handleOnboarding = useCallback((choice) => {
     if (choice === 'demo') {
@@ -572,7 +573,7 @@ export function AppProvider({ children }) {
     // hook states
     prompts, setPrompts, savePrompt, deletePrompt, toggleFav, copyPrompt, importPrompts, updatePrompt, renameTag, deleteTag,
     restorePromptVersion,
-    categories, setCategories, categoryColors, setCategoryColors, addCategory, renameCategory, deleteCategory, reorderCategory,
+    categories, setCategories, categoryColors, setCategoryColors, updateCollectionColor, addCategory, renameCategory, deleteCategory, reorderCategory,
     assignResourceToCollection, removeResourceFromCollection, collectionStats,
     modelColors, setModelColors, addModel, updateModelColor, renameModel, deleteModel,
 
@@ -615,7 +616,7 @@ export function AppProvider({ children }) {
     storageDriver, toggleStorageDriver, isMigrating, runMigration, resetVault, activePrompt, linkedPrompt,
     filtered, hasFilters, openNew, openEdit, openStudio, prompts, setPrompts, savePrompt, deletePrompt, toggleFav,
     copyPrompt, importPrompts, updatePrompt, renameTag, deleteTag, restorePromptVersion, categories, setCategories, categoryColors,
-    setCategoryColors, addCategory, renameCategory, deleteCategory, reorderCategory, assignResourceToCollection, removeResourceFromCollection, collectionStats,
+    setCategoryColors, updateCollectionColor, addCategory, renameCategory, deleteCategory, reorderCategory, assignResourceToCollection, removeResourceFromCollection, collectionStats,
     modelColors, setModelColors, addModel, updateModelColor, renameModel, deleteModel,
     repositories, setRepositories, addRepository, updateRepository, deleteRepository,
     toggleFavoriteRepo, togglePinRepo, updateRepoStatus, refreshRepoMetadata,
