@@ -3,6 +3,7 @@ import { bookmarkRepository } from '../db/repository.js';
 import { isIndexedDBSupported } from '../db/index.js';
 import { STORAGE_DRIVER_KEY } from '../db/migrationService.js';
 import { syncEngine } from '../services/syncEngine.js';
+import { getScopedItem, setScopedItem } from '../utils/scope.js';
 import { validateBookmark } from '../utils/validation.js';
 import { normalizeBookmarkUrl, extractDomain } from '../services/bookmarkService.js';
 
@@ -11,7 +12,7 @@ const STORAGE_KEY = 'pk_bookmarks';
 export function useBookmarks({ toast } = {}) {
   const [bookmarks, setBookmarks] = useState(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
+      const saved = getScopedItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
@@ -39,7 +40,7 @@ export function useBookmarks({ toast } = {}) {
         // Persist existing local bookmarks (if any) into IndexedDB; keep empty otherwise.
         let initial = [];
         try {
-          const raw = localStorage.getItem(STORAGE_KEY);
+          const raw = getScopedItem(STORAGE_KEY);
           if (raw) {
             const parsed = JSON.parse(raw);
             if (Array.isArray(parsed)) initial = parsed;
@@ -71,7 +72,7 @@ export function useBookmarks({ toast } = {}) {
   // Dual-write persistence to localStorage
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(bookmarks));
+      setScopedItem(STORAGE_KEY, JSON.stringify(bookmarks));
     } catch (e) {
       console.warn('Failed to persist bookmarks to localStorage:', e);
     }

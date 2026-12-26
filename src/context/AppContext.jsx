@@ -24,6 +24,15 @@ import {
 import { syncEngine } from '../services/syncEngine.js';
 import { clearGitHubToken } from '../services/githubService.js';
 import { applyOnboardingChoice } from '../services/onboardingService.js';
+import { copyLocalScopeToCurrentScope } from '../services/scopeTransfer.js';
+import { isSupabaseConfigured, getSessionUser, onAuthStateChange } from '../services/supabaseClient.js';
+import {
+  getActiveScope,
+  setActiveScope,
+  clearScopeStorage,
+  SCOPE_UPLOAD_FLAG
+} from '../utils/scope.js';
+import ScopeChoiceModal from '../components/common/ScopeChoiceModal.jsx';
 
 const AppContext = createContext(null);
 
@@ -60,12 +69,21 @@ export function AppProvider({ children }) {
   const [recentItems, setRecentItems]                 = useLocalStorage('pk_recent_items', []);
   const [storageDriver, setStorageDriver] = useLocalStorage(STORAGE_DRIVER_KEY, 'indexeddb');
   const [isMigrating, setIsMigrating] = useState(false);
+  const [scopeChoice, setScopeChoice] = useState(null);
 
-  // Run legacy migration first, then start the background sync engine.
+  // Run legacy migration, finish scope switching, then start sync.
   useEffect(() => {
     let isMounted = true;
-    async function initDbMigration() {
+    async function boot() {
+      const scope = getActiveScope();
+
       if (isIndexedDBSupported()) {
+        if (localStorage.getItem(STORAGE_DRIVER_KEY) !== 'indexeddb') {
+          localStorage.setItem(STORAGE_DRIVER_KEY, 'indexeddb');
+        }
+      }
+
+      if (scope === 'local' && isIndexedDBSupported()) {
         const alreadyMigrated = localStorage.getItem(MIGRATION_FLAG_KEY) === 'true';
         if (!alreadyMigrated) {
           setIsMigrating(true);
@@ -81,16 +99,76 @@ export function AppProvider({ children }) {
           }
         }
       }
+
+      // Finish a pending upload of local data into this user scope.
+      if (scope !== 'local' && localStorage.getItem(SCOPE_UPLOAD_FLAG) === '1') {
+        try {
+          await copyLocalScopeToCurrentScope();
+        } catch (err) {
+          console.warn('Failed uploading local library to user scope:', err);
+        }
+        localStorage.removeItem(SCOPE_UPLOAD_FLAG);
+        if (isMounted && typeof window !== 'undefined') {
+          window.location.reload();
+          return;
+        }
+      }
+
+      // Align the local data scope with the current authenticated session.
+      if (isSupabaseConfigured()) {
+        const user = await getSessionUser();
+        if (!isMounted) return;
+        if (user) {
+          if (scope === 'local') {
+            setScopeChoice({ user });
+            return;
+          }
+          if (scope !== user.id) {
+            setActiveScope(user.id);
+            localStorage.removeItem(SCOPE_UPLOAD_FLAG);
+            window.location.reload();
+            return;
+          }
+        } else if (scope !== 'local') {
+          setActiveScope('local');
+          localStorage.removeItem(SCOPE_UPLOAD_FLAG);
+          window.location.reload();
+          return;
+        }
+      }
+
       if (isMounted) {
         syncEngine.start(30000);
       }
     }
-    initDbMigration();
+    boot();
+
+    const unsubAuth = onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT' && getActiveScope() !== 'local') {
+        setActiveScope('local');
+        localStorage.removeItem(SCOPE_UPLOAD_FLAG);
+        window.location.reload();
+      }
+    });
+
     return () => {
       isMounted = false;
+      unsubAuth();
       syncEngine.stop();
     };
   }, []);
+
+  const handleScopeChoice = useCallback((uploadLocal) => {
+    const userId = scopeChoice?.user?.id;
+    if (!userId) return;
+    setActiveScope(userId);
+    if (uploadLocal) {
+      localStorage.setItem(SCOPE_UPLOAD_FLAG, '1');
+    } else {
+      localStorage.removeItem(SCOPE_UPLOAD_FLAG);
+    }
+    window.location.reload();
+  }, [scopeChoice]);
 
   const toggleStorageDriver = useCallback(() => {
     setStorageDriver(prev => {
@@ -524,11 +602,7 @@ export function AppProvider({ children }) {
   const resetVault = useCallback(async () => {
     if (window.confirm("ARE YOU SURE? THIS WILL PERMANENTLY WIPE ALL PROMPTKEEPER DATA.")) {
       clearGitHubToken();
-      Object.keys(localStorage).forEach(key => {
-        if (key.startsWith('pk_')) {
-          localStorage.removeItem(key);
-        }
-      });
+      clearScopeStorage(getActiveScope());
       if (isIndexedDBSupported()) {
         try {
           await db.delete();
@@ -627,7 +701,18 @@ export function AppProvider({ children }) {
     bookmarkStatusCounts, bookmarkCategoryCounts
   ]);
 
-  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+  return (
+    <AppContext.Provider value={value}>
+      {children}
+      {scopeChoice && (
+        <ScopeChoiceModal
+          email={scopeChoice.user?.email}
+          onUpload={() => handleScopeChoice(true)}
+          onUseCloud={() => handleScopeChoice(false)}
+        />
+      )}
+    </AppContext.Provider>
+  );
 }
 
 // eslint-disable-next-line react-refresh/only-export-components

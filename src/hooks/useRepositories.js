@@ -5,13 +5,14 @@ import { repositoryRepository } from '../db/repository.js';
 import { isIndexedDBSupported } from '../db/index.js';
 import { STORAGE_DRIVER_KEY } from '../db/migrationService.js';
 import { syncEngine } from '../services/syncEngine.js';
+import { getScopedItem, setScopedItem } from '../utils/scope.js';
 
 const STORAGE_KEY = 'pk_repositories';
 
 export function useRepositories() {
   const [repositories, setRepositories] = useState(() => {
     try {
-      const stored = localStorage.getItem(STORAGE_KEY);
+      const stored = getScopedItem(STORAGE_KEY);
       if (stored) {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed)) return parsed;
@@ -25,7 +26,7 @@ export function useRepositories() {
   // Sync to localStorage
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(repositories));
+      setScopedItem(STORAGE_KEY, JSON.stringify(repositories));
     } catch (err) {
       console.error('Failed to save repositories to localStorage:', err);
     }

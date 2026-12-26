@@ -58,6 +58,16 @@ if (supabase) {
  * Retrieves the current authenticated user session if configured.
  * @returns {Promise<Object|null>}
  */
+export async function getSessionUser() {
+  if (!supabase) return null;
+  try {
+    const { data } = await supabase.auth.getSession();
+    return data?.session?.user || null;
+  } catch {
+    return null;
+  }
+}
+
 export async function getCurrentUser() {
   if (!supabase) return null;
   try {
