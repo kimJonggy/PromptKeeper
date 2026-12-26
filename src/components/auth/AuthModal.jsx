@@ -17,6 +17,7 @@ import {
 import { syncEngine } from '../../services/syncEngine.js';
 import { outboxService } from '../../db/outboxService.js';
 import { getActiveScope, setActiveScope, SCOPE_UPLOAD_FLAG } from '../../utils/scope.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 export default function AuthModal({ isOpen, onClose, promptsCount = 0, reposCount = 0, onSyncComplete }) {
   const [tab, setTab] = useState('signin'); // 'signin' | 'signup'
@@ -64,6 +65,8 @@ export default function AuthModal({ isOpen, onClose, promptsCount = 0, reposCoun
       unsubSync();
     };
   }, [configured, isOpen]);
+
+  const dialogRef = useDialogA11y(onClose, 'Cloud Synchronization', isOpen);
 
   if (!isOpen) return null;
 
@@ -165,7 +168,7 @@ export default function AuthModal({ isOpen, onClose, promptsCount = 0, reposCoun
   }
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div className="modal-overlay" ref={dialogRef} onClick={onClose}>
       <div 
         className="industrial-modal" 
         onClick={e => e.stopPropagation()} 

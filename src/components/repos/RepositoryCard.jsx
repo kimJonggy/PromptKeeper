@@ -126,6 +126,14 @@ export default function RepositoryCard({
     onSelect(repo);
   };
 
+  const handleCardKeyDown = (e) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      handleCardClick();
+    }
+  };
+
   const handleCopyClone = (e) => {
     e.stopPropagation();
     logRecentItem({ id: repo.id, type: 'repo', title: repo.fullName || repo.name, action: 'copied' });
@@ -142,6 +150,10 @@ export default function RepositoryCard({
     return (
       <div
         className="list-row bento-card"
+        role="button"
+        tabIndex={0}
+        aria-label={`Open repository ${repo.fullName || repo.name || ''}`}
+        onKeyDown={handleCardKeyDown}
         onClick={handleCardClick}
         style={{
           background: isSelected 
@@ -568,6 +580,10 @@ export default function RepositoryCard({
   return (
     <div
       className="bento-card card-hover repo-card"
+      role="button"
+      tabIndex={0}
+      aria-label={`Open repository ${repo.fullName || repo.name || ''}`}
+      onKeyDown={handleCardKeyDown}
       onClick={handleCardClick}
       style={{
         background: isSelected 

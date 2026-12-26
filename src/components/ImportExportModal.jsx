@@ -17,6 +17,7 @@ import { verifyDatabaseIntegrity, exportAllData } from '../db/migrationService.j
 import { isIndexedDBSupported } from '../db/index.js';
 import { parseNetscapeBookmarks } from '../utils/bookmarkParser.js';
 import { bookmarkRepository, replaceVaultImport } from '../db/repository.js';
+import { useDialogA11y } from '../hooks/useDialogA11y.js';
 
 export default function ImportExportModal() {
   const {
@@ -45,6 +46,7 @@ export default function ImportExportModal() {
   } = useApp();
 
   const onClose = () => setShowIO(false);
+  const dialogRef = useDialogA11y(onClose, 'Import Export');
   const [tab, setTab] = useState('export'); // 'export' | 'import' | 'storage'
   const [importText, setImportText] = useState('');
   const [err, setErr] = useState('');
@@ -208,7 +210,7 @@ export default function ImportExportModal() {
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div ref={dialogRef} className="modal-overlay" onClick={onClose}>
       <div
         className="industrial-modal"
         onClick={e => e.stopPropagation()}

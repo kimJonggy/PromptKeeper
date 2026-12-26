@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { 
   Search, 
   X, 
@@ -17,6 +17,7 @@ import RepositoryCard from './RepositoryCard.jsx';
 import RepositoryDetail from './RepositoryDetail.jsx';
 import AddRepositoryModal from './AddRepositoryModal.jsx';
 import ErrorBoundary from '../common/ErrorBoundary.jsx';
+import { useApp } from '../../context/AppContext.jsx';
 import { REPO_SORT_OPTIONS } from '../../constants/repositoryConstants.js';
 
 export default function RepositoryHub({
@@ -37,6 +38,14 @@ export default function RepositoryHub({
 }) {
   const [activeRepoId, setActiveRepoId] = useState(null);
   const [showAddModal, setShowAddModal] = useState(false);
+  const { pendingAddModal, setPendingAddModal } = useApp();
+
+  useEffect(() => {
+    if (pendingAddModal === 'repo') {
+      setShowAddModal(true);
+      if (setPendingAddModal) setPendingAddModal(null);
+    }
+  }, [pendingAddModal, setPendingAddModal]);
   const [subCategoryFilter, setSubCategoryFilter] = useState('all');
   const [langFilter, setLangFilter] = useState('all');
   const [onlyFavorites, setOnlyFavorites] = useState(false);

@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useUniversalSearch } from '../../hooks/useUniversalSearch.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 import { REPO_STATUSES, LANGUAGE_COLORS } from '../../constants/repositoryConstants.js';
 import { BOOKMARK_STATUSES } from '../../constants/bookmarkConstants.js';
 import { 
@@ -190,10 +191,13 @@ export default function CommandPalette({
     handleDismiss();
   };
 
+  const dialogRef = useDialogA11y(handleDismiss, 'Command Palette', isOpen);
+
   if (!isOpen) return null;
 
   return (
     <div
+      ref={dialogRef}
       className="modal-overlay"
       onClick={handleDismiss}
       style={{

@@ -61,7 +61,7 @@ export function AppProvider({ children }) {
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen]             = useState(false);
   const [quickSaveOpen, setQuickSaveOpen]             = useState(false);
-  const [tagManagerOpen, setTagManagerOpen]           = useState(false);
+  const [pendingAddModal, setPendingAddModal]         = useState(null); // 'repo' | 'bookmark' | null
   const [runnerPrompt, setRunnerPrompt]               = useState(null);
   const [optimizerConfig, setOptimizerConfig]         = useState(null);
   const [readmeRepo, setReadmeRepo]                   = useState(null);
@@ -654,7 +654,7 @@ export function AppProvider({ children }) {
 
     // Modal & workflow states
     quickSaveOpen, setQuickSaveOpen,
-    tagManagerOpen, setTagManagerOpen,
+    pendingAddModal, setPendingAddModal,
     runnerPrompt, setRunnerPrompt, openRunner, closeRunner,
     optimizerConfig, setOptimizerConfig, openOptimizer, closeOptimizer,
     readmeRepo, setReadmeRepo, openReadme, closeReadme,
@@ -680,7 +680,7 @@ export function AppProvider({ children }) {
     viewMode, setViewMode, activeNav, setActiveNav, theme, setTheme, toggleTheme, accent, setAccent,
     confirmConfig, requestConfirm, setConfirmConfig, copySuccess, setCopySuccess, commandPaletteOpen, setCommandPaletteOpen,
     authModalOpen, setAuthModalOpen,
-    quickSaveOpen, setQuickSaveOpen, tagManagerOpen, setTagManagerOpen,
+    quickSaveOpen, setQuickSaveOpen, pendingAddModal, setPendingAddModal,
     runnerPrompt, setRunnerPrompt, openRunner, closeRunner,
     optimizerConfig, setOptimizerConfig, openOptimizer, closeOptimizer,
     readmeRepo, setReadmeRepo, openReadme, closeReadme,

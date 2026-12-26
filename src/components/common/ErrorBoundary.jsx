@@ -35,7 +35,7 @@ export class ErrorBoundary extends React.Component {
             <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>An error occurred displaying this view</h3>
           </div>
           <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 14 }}>
-            {this.state.error?.message || 'Unknown component error'}
+            Something went wrong. Please try again.
           </p>
           <button
             onClick={() => {

@@ -80,6 +80,8 @@ export default function Sidebar() {
       {/* Mobile Close Button */}
       <button 
         onClick={onClose}
+        aria-label="Close navigation"
+        title="Close navigation"
         style={{ 
           position: 'absolute', 
           top: 14, 

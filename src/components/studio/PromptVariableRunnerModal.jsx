@@ -13,6 +13,7 @@ import {
 import { extractVars } from '../../data.js';
 import { resolvePromptVariables } from '../../services/promptOptimizerService.js';
 import { useApp } from '../../context/AppContext.jsx';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 const AI_RUNNERS = [
   { id: 'chatgpt', name: 'ChatGPT', url: (p) => `https://chatgpt.com/?q=${encodeURIComponent(p)}` },
@@ -63,6 +64,8 @@ export default function PromptVariableRunnerModal({
   const charCount = assembledPrompt.length;
   const wordCount = assembledPrompt.trim() ? assembledPrompt.trim().split(/\s+/).length : 0;
   const tokenEstimate = Math.ceil(charCount / 4);
+
+  const dialogRef = useDialogA11y(onClose, 'Prompt Runner', Boolean(isOpen && prompt));
 
   if (!isOpen || !prompt) return null;
 
@@ -127,6 +130,7 @@ export default function PromptVariableRunnerModal({
 
   return (
     <div
+      ref={dialogRef}
       className="modal-overlay"
       onClick={onClose}
       style={{

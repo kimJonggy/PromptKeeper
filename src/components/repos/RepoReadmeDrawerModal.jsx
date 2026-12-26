@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { fetchRepositoryReadme } from '../../services/githubService.js';
 import { useApp } from '../../context/AppContext.jsx';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 /**
  * Lightweight, safe parser for common GitHub README markdown constructs
@@ -150,6 +151,8 @@ export default function RepoReadmeDrawerModal({
     return () => { isMounted = false; };
   }, [isOpen, repo]);
 
+  const dialogRef = useDialogA11y(onClose, 'Repository README', Boolean(isOpen && repo));
+
   if (!isOpen || !repo) return null;
 
   const handleCopy = () => {
@@ -176,6 +179,7 @@ export default function RepoReadmeDrawerModal({
 
   return (
     <div
+      ref={dialogRef}
       className="modal-overlay"
       onClick={onClose}
       style={{

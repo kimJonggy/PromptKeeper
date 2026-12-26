@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { 
   Search, 
   X, 
@@ -16,6 +16,7 @@ import BookmarkCard from './BookmarkCard.jsx';
 import BookmarkDetail from './BookmarkDetail.jsx';
 import AddBookmarkModal from './AddBookmarkModal.jsx';
 import ErrorBoundary from '../common/ErrorBoundary.jsx';
+import { useApp } from '../../context/AppContext.jsx';
 import { 
   BOOKMARK_SORT_OPTIONS 
 } from '../../constants/bookmarkConstants.js';
@@ -37,6 +38,14 @@ export default function BookmarkHub({
 }) {
   const [activeBookmarkId, setActiveBookmarkId] = useState(null);
   const [showAddModal, setShowAddModal] = useState(false);
+  const { pendingAddModal, setPendingAddModal } = useApp();
+
+  useEffect(() => {
+    if (pendingAddModal === 'bookmark') {
+      setShowAddModal(true);
+      if (setPendingAddModal) setPendingAddModal(null);
+    }
+  }, [pendingAddModal, setPendingAddModal]);
   const [subCategoryFilter, setSubCategoryFilter] = useState('all');
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [onlyWithNotes, setOnlyWithNotes] = useState(false);

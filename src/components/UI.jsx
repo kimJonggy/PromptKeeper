@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { getTagColor, MODEL_COLORS, UNRE } from '../data.js';
+import { useDialogA11y } from '../hooks/useDialogA11y.js';
 
 export function TagPill({ tag, active, onClick, removable, onRemove, size = 'md' }) {
   const c = getTagColor(tag);
@@ -220,8 +221,9 @@ export function UsageChart({ history = [], uses }) {
 
 export function ConfirmModal({ title, message, type = 'confirm', inputPlaceholder, onConfirm, onCancel }) {
   const [val, setVal] = useState('');
+  const dialogRef = useDialogA11y(onCancel, title || 'Confirm');
   return (
-    <div className="modal-overlay" onClick={onCancel}>
+    <div ref={dialogRef} className="modal-overlay" onClick={onCancel}>
       <div 
         className="industrial-modal" 
         onClick={e => e.stopPropagation()} 

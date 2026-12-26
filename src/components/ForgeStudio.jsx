@@ -7,6 +7,7 @@ import { extractVars, PATS } from '../data.js';
 import { VarHighlight, ResolvedHighlight } from './UI.jsx';
 import VersionHistoryModal from './studio/VersionHistoryModal.jsx';
 import { useApp } from '../context/AppContext.jsx';
+import { useDialogA11y } from '../hooks/useDialogA11y.js';
 import '../studio.css';
 
 /* ── ICONS ───────────────────────────────────────────────── */
@@ -30,8 +31,9 @@ function Ic({ n, s = 14, col }) {
 
 /* ── STUDIO MODALS ───────────────────────────────────────── */
 function StudioOverlay({ children, onClose }) {
+  const dialogRef = useDialogA11y(onClose, 'Forge Studio Modal');
   return (
-    <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
+    <div ref={dialogRef} className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
       <div className="industrial-modal" style={{ padding: 24 }}>
         {children}
       </div>

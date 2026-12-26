@@ -1,9 +1,12 @@
 import React from 'react';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 export default function ScopeChoiceModal({ email, onUpload, onUseCloud }) {
+  const dialogRef = useDialogA11y(() => {}, 'Local library choice');
   return (
     <div className="modal-overlay" style={{ zIndex: 1400 }}>
       <div
+        ref={dialogRef}
         className="industrial-modal"
         role="dialog"
         aria-modal="true"

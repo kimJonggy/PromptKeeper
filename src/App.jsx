@@ -22,7 +22,6 @@ const BookmarkHub = lazy(() => import('./components/bookmarks/BookmarkHub.jsx'))
 const InboxView = lazy(() => import('./components/inbox/InboxView.jsx'));
 const SavedListsView = lazy(() => import('./components/lists/SavedListsView.jsx'));
 const QuickSaveModal = lazy(() => import('./components/common/QuickSaveModal.jsx'));
-const TagManagerModal = lazy(() => import('./components/common/TagManagerModal.jsx'));
 const PromptVariableRunnerModal = lazy(() => import('./components/studio/PromptVariableRunnerModal.jsx'));
 const PromptOptimizerModal = lazy(() => import('./components/studio/PromptOptimizerModal.jsx'));
 const RepoReadmeDrawerModal = lazy(() => import('./components/repos/RepoReadmeDrawerModal.jsx'));
@@ -30,7 +29,6 @@ import BulkActionBar from './components/common/BulkActionBar.jsx';
 import CommandPalette from './components/common/CommandPalette.jsx';
 import MobileBottomNav from './components/common/MobileBottomNav.jsx';
 const AuthModal = lazy(() => import('./components/auth/AuthModal.jsx'));
-const FinanceBentoDemo = lazy(() => import('./components/ui/FinanceBentoDemo.jsx'));
 import { Toast, ConfirmModal } from './components/UI.jsx';
 import OnboardingModal from './components/OnboardingModal.jsx';
 import ErrorBoundary from './components/common/ErrorBoundary.jsx';
@@ -64,7 +62,7 @@ export default function App() {
     prompts, commandPaletteOpen, setCommandPaletteOpen, setTheme, toggleTheme,
     authModalOpen, setAuthModalOpen, setAccent,
     quickSaveOpen, setQuickSaveOpen,
-    tagManagerOpen, setTagManagerOpen,
+    setPendingAddModal,
     runnerPrompt, closeRunner, openRunner,
     optimizerConfig, closeOptimizer, openOptimizer,
     readmeRepo, closeReadme,
@@ -83,7 +81,6 @@ export default function App() {
       setIsStudioView(false);
       setCommandPaletteOpen(false);
       setQuickSaveOpen(false);
-      setTagManagerOpen(false);
       closeRunner();
       closeOptimizer();
       closeReadme();
@@ -98,7 +95,7 @@ export default function App() {
   };
 
   return (
-    <Suspense fallback={null}>
+    <>
       <LiquidFilters />
       <div className="glassy-backdrop" aria-hidden="true" />
       <div className="app-shell" style={{ height: '100%', overflow: 'hidden', background: 'var(--bg-app)', color: 'var(--text-primary)' }}>
@@ -120,8 +117,6 @@ export default function App() {
               ? 'Inbox & Triage' 
               : activeNav === 'lists' 
               ? 'Saved Lists' 
-              : activeNav === 'finance-bento'
-              ? 'Finance Bento UI'
               : 'PromptKeeper'}
           </div>
           <button onClick={() => setQuickSaveOpen(true)} style={{ background: 'var(--accent)', color: '#000', border: 'none', borderRadius: 'var(--radius-sm)', width: 30, height: 30, fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -130,7 +125,7 @@ export default function App() {
         </div>
 
         {/* Global Workbench & Toolbar for Prompt Library */}
-        {activeNav !== 'repos' && activeNav !== 'bookmarks' && activeNav !== 'inbox' && activeNav !== 'lists' && activeNav !== 'finance-bento' && (
+        {activeNav !== 'repos' && activeNav !== 'bookmarks' && activeNav !== 'inbox' && activeNav !== 'lists' && (
           <>
             {/* 1. Workbench Top Header */}
             <div className="hide-mobile" style={{
@@ -524,6 +519,8 @@ export default function App() {
         )}
 
         {/* Content Area */}
+        <ErrorBoundary>
+        <Suspense fallback={<div style={{ padding: 24, color: 'var(--text-tertiary)' }}>Loading...</div>}>
         {activeNav === 'repos' ? (
           <RepositoryHub
             repositories={repositories}
@@ -561,10 +558,6 @@ export default function App() {
           <InboxView />
         ) : activeNav === 'lists' ? (
           <SavedListsView />
-        ) : activeNav === 'finance-bento' ? (
-          <div style={{ flex: 1, overflowY: 'auto' }}>
-            <FinanceBentoDemo />
-          </div>
         ) : (
           /* Prompt Library Cards */
           <div className="main-scroll-view" style={{ flex: 1, overflowY: 'auto', padding: '24px' }}>
@@ -597,6 +590,8 @@ export default function App() {
             )}
           </div>
         )}
+        </Suspense>
+        </ErrorBoundary>
       </main>
 
       {activePrompt && (
@@ -605,6 +600,9 @@ export default function App() {
         </ErrorBoundary>
       )}
 
+      {/* Lazy-loaded Modals & Studio (isolated Suspense so main UI never blacks out) */}
+      <ErrorBoundary>
+      <Suspense fallback={null}>
       {isStudioView && (
         <ForgeStudio />
       )}
@@ -631,7 +629,7 @@ export default function App() {
       <Toast toasts={toasts} />
       
       {copySuccess && (
-        <div className="modal-overlay" onClick={() => setCopySuccess(null)} style={{ background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(8px)' }}>
+        <div className="modal-overlay" role="dialog" aria-modal="true" aria-label="Copied prompt" onClick={() => setCopySuccess(null)} style={{ background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(8px)' }}>
           <div className="industrial-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 460, background: 'var(--bg-surface)', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius)' }}>
             <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-surface-hover)' }}>
               <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--accent)' }}>Prompt copied to clipboard</div>
@@ -689,9 +687,11 @@ export default function App() {
         onNewPrompt={openNew}
         onAddRepo={() => {
           setActiveNav('repos');
+          if (setPendingAddModal) setPendingAddModal('repo');
         }}
         onAddBookmark={() => {
           setActiveNav('bookmarks');
+          if (setPendingAddModal) setPendingAddModal('bookmark');
         }}
         onOpenStudio={() => openStudio(null)}
         onOpenOptimizer={() => {
@@ -724,11 +724,6 @@ export default function App() {
       {/* Quick Save Modal */}
       {quickSaveOpen && (
         <QuickSaveModal isOpen={quickSaveOpen} onClose={() => setQuickSaveOpen(false)} />
-      )}
-
-      {/* Tag Manager Modal */}
-      {tagManagerOpen && (
-        <TagManagerModal isOpen={tagManagerOpen} onClose={() => setTagManagerOpen(false)} />
       )}
 
       {/* Variable Runner Modal */}
@@ -766,9 +761,11 @@ export default function App() {
         onSelectAll={() => setBulkSelectedIds(bulkSelectedIds.length === filtered.length ? [] : filtered.map(p => p.id))}
       />
 
+      </Suspense>
+      </ErrorBoundary>
       {/* Mobile Bottom Navigation */}
       <MobileBottomNav />
     </div>
-    </Suspense>
+    </>
   );
 }

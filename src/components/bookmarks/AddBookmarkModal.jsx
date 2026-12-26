@@ -20,6 +20,7 @@ import {
   DEFAULT_BOOKMARK_CATEGORIES 
 } from '../../constants/bookmarkConstants.js';
 import { BENTO_CARD_COLORS } from '../../constants/repositoryConstants.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 export default function AddBookmarkModal({ isOpen, onClose, onAdd, subCategories = [], existingBookmarks = [] }) {
   const [urlInput, setUrlInput] = useState('');
@@ -116,10 +117,13 @@ export default function AddBookmarkModal({ isOpen, onClose, onAdd, subCategories
     }
   };
 
+  const dialogRef = useDialogA11y(handleClose, 'Add Bookmark', isOpen);
+
   if (!isOpen) return null;
 
   return (
     <div 
+      ref={dialogRef}
       className="modal-overlay" 
       onClick={handleClose} 
       style={{ 

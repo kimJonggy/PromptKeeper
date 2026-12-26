@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { X, Scissors, Layers, Check, AlertTriangle } from 'lucide-react';
 import { useApp } from '../../context/AppContext.jsx';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 export default function SplitListModal({
   isOpen,
@@ -15,6 +16,8 @@ export default function SplitListModal({
   } = useApp();
 
   const [keepOriginalList, setKeepOriginalList] = useState(true);
+
+  const dialogRef = useDialogA11y(onClose, 'Split List', Boolean(isOpen && listName));
 
   if (!isOpen || !listName) return null;
 
@@ -33,7 +36,7 @@ export default function SplitListModal({
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose} style={{ zIndex: 1200 }}>
+    <div ref={dialogRef} className="modal-overlay" onClick={onClose} style={{ zIndex: 1200 }}>
       <div
         className="industrial-modal"
         onClick={e => e.stopPropagation()}
