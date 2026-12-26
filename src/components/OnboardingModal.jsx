@@ -11,7 +11,7 @@ export default function OnboardingModal({ onChoose, onComplete }) {
   };
 
   return (
-    <div className="modal-overlay" onClick={() => handleAction('fresh')}>
+    <div className="modal-overlay" onClick={() => handleAction('keep')}>
       <div 
         className="industrial-modal bento-card" 
         style={{ 
@@ -29,7 +29,8 @@ export default function OnboardingModal({ onChoose, onComplete }) {
       >
         {/* Close Button */}
         <button
-          onClick={() => handleAction('fresh')}
+          onClick={() => handleAction('keep')}
+          aria-label="Close onboarding"
           style={{
             position: 'absolute',
             top: 14,

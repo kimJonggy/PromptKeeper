@@ -102,10 +102,20 @@ export function validateRepoIdentifier(owner, name) {
  * Retrieves the stored GitHub Personal Access Token from local storage.
  * @returns {string}
  */
+const GITHUB_TOKEN_KEY = 'promptkeeper_github_token';
+
 export function getGitHubToken() {
   try {
-    const local = localStorage.getItem('promptkeeper_github_token');
-    if (local !== null) return local.trim();
+    // Migrate legacy localStorage token into sessionStorage and remove it.
+    const legacy = localStorage.getItem(GITHUB_TOKEN_KEY);
+    if (legacy) {
+      localStorage.removeItem(GITHUB_TOKEN_KEY);
+      sessionStorage.setItem(GITHUB_TOKEN_KEY, legacy.trim());
+      return legacy.trim();
+    }
+    localStorage.removeItem(GITHUB_TOKEN_KEY);
+    const session = sessionStorage.getItem(GITHUB_TOKEN_KEY);
+    if (session !== null) return session.trim();
     if (typeof import.meta !== 'undefined' && import.meta.env?.VITE_GITHUB_TOKEN) {
       return import.meta.env.VITE_GITHUB_TOKEN.trim();
     }
@@ -116,19 +126,29 @@ export function getGitHubToken() {
 }
 
 /**
- * Stores or clears the GitHub Personal Access Token in local storage.
- * Setting a token increases GitHub rate limits from 60 req/hr to 5,000 req/hr.
+ * Stores or clears the GitHub Personal Access Token for this browser session.
  * @param {string} token
  */
 export function setGitHubToken(token) {
   try {
-    if (token && typeof token === 'string' && token.trim()) {
-      localStorage.setItem('promptkeeper_github_token', token.trim());
-    } else {
-      localStorage.setItem('promptkeeper_github_token', '');
-    }
+    localStorage.removeItem(GITHUB_TOKEN_KEY);
+    const value = token && typeof token === 'string' ? token.trim() : '';
+    // Keep an empty string so an explicit clear also overrides VITE_GITHUB_TOKEN.
+    sessionStorage.setItem(GITHUB_TOKEN_KEY, value);
   } catch {
-    // Local storage unavailable
+    // Storage unavailable
+  }
+}
+
+/**
+ * Clears any stored GitHub token from both session and legacy storage.
+ */
+export function clearGitHubToken() {
+  try {
+    sessionStorage.removeItem(GITHUB_TOKEN_KEY);
+    localStorage.removeItem(GITHUB_TOKEN_KEY);
+  } catch {
+    // Storage unavailable
   }
 }
 

@@ -48,11 +48,10 @@ describe('Website Bookmark & Markdown Notes System', () => {
       expect(extractDomain('invalid')).toBe('invalid');
     });
 
-    it('generates high-resolution Google Favicon service URL', () => {
+    it('generates a local favicon data URI without a third-party request', () => {
       const fav = getFaviconUrl('https://developer.mozilla.org');
-      expect(fav).toContain('https://www.google.com/s2/favicons');
-      expect(fav).toContain('developer.mozilla.org');
-      expect(fav).toContain('sz=32');
+      expect(fav.startsWith('data:image/svg+xml')).toBe(true);
+      expect(fav).not.toContain('google.com');
     });
 
     it('infers human-readable bookmark titles from domain and path', () => {

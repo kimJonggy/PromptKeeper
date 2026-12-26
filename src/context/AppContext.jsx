@@ -24,6 +24,7 @@ import {
   MIGRATION_FLAG_KEY 
 } from '../db/migrationService.js';
 import { syncEngine } from '../services/syncEngine.js';
+import { clearGitHubToken } from '../services/githubService.js';
 
 const AppContext = createContext(null);
 
@@ -184,7 +185,7 @@ export function AppProvider({ children }) {
   const handleOnboarding = useCallback((choice) => {
     if (choice === 'demo') {
       setPrompts(SEED_PROMPTS);
-    } else {
+    } else if (choice === 'fresh') {
       setPrompts([]);
     }
     setOnboardingDone(true);
@@ -523,6 +524,7 @@ export function AppProvider({ children }) {
 
   const resetVault = useCallback(async () => {
     if (window.confirm("ARE YOU SURE? THIS WILL PERMANENTLY WIPE ALL PROMPTKEEPER DATA.")) {
+      clearGitHubToken();
       Object.keys(localStorage).forEach(key => {
         if (key.startsWith('pk_')) {
           localStorage.removeItem(key);
