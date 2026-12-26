@@ -504,6 +504,30 @@ export const collectionRepository = {
 };
 
 /**
+ * Persists a full vault import/restore through the normal repositories so the
+ * data survives reload and gets queued for cloud sync.
+ * @param {{ prompts?: Array<Object>, repositories?: Array<Object>, bookmarks?: Array<Object> }} data
+ */
+export async function persistVaultImport({ prompts = [], repositories = [], bookmarks = [] } = {}) {
+  if (!isIndexedDBSupported()) {
+    return { prompts, repositories, bookmarks };
+  }
+  const savedPrompts = [];
+  for (const p of prompts || []) {
+    savedPrompts.push(await promptRepository.save(p));
+  }
+  const savedRepositories = [];
+  for (const r of repositories || []) {
+    savedRepositories.push(await repositoryRepository.save(r));
+  }
+  const savedBookmarks = [];
+  for (const b of bookmarks || []) {
+    savedBookmarks.push(await bookmarkRepository.save(b));
+  }
+  return { prompts: savedPrompts, repositories: savedRepositories, bookmarks: savedBookmarks };
+}
+
+/**
  * BookmarkRepository: Handles IndexedDB CRUD operations for website bookmarks & notes.
  */
 export const bookmarkRepository = {

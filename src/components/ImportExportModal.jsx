@@ -16,7 +16,7 @@ import { validateVault } from '../utils/validation.js';
 import { verifyDatabaseIntegrity, exportAllData } from '../db/migrationService.js';
 import { isIndexedDBSupported } from '../db/index.js';
 import { parseNetscapeBookmarks } from '../utils/bookmarkParser.js';
-import { bookmarkRepository } from '../db/repository.js';
+import { bookmarkRepository, persistVaultImport } from '../db/repository.js';
 
 export default function ImportExportModal() {
   const {
@@ -91,7 +91,7 @@ export default function ImportExportModal() {
     setTimeout(() => setCopied(false), 1500);
   }
 
-  function doImport() {
+  async function doImport() {
     try {
       const parsed = JSON.parse(importText);
       const vaultResult = validateVault(parsed);
@@ -104,16 +104,15 @@ export default function ImportExportModal() {
         // Prompt array import
         onImport(vaultResult.validPrompts);
       } else {
-        // Full vault restoration
-        if (vaultResult.validPrompts.length > 0) {
-          setPrompts(vaultResult.validPrompts);
-        }
-        if (Array.isArray(parsed.repositories) && setRepositories) {
-          setRepositories(parsed.repositories);
-        }
-        if (Array.isArray(parsed.bookmarks) && setBookmarks) {
-          setBookmarks(parsed.bookmarks);
-        }
+        // Full vault restoration: persist to IndexedDB/outbox, then update UI state.
+        const saved = await persistVaultImport({
+          prompts: vaultResult.validPrompts,
+          repositories: Array.isArray(vaultResult.repositories) ? vaultResult.repositories : [],
+          bookmarks: Array.isArray(vaultResult.bookmarks) ? vaultResult.bookmarks : []
+        });
+        if (saved.prompts.length > 0) setPrompts(saved.prompts);
+        if (setRepositories) setRepositories(saved.repositories);
+        if (setBookmarks) setBookmarks(saved.bookmarks);
         if (vaultResult.categories) setCategories(vaultResult.categories);
         if (vaultResult.categoryColors) setCategoryColors(vaultResult.categoryColors);
         if (vaultResult.modelColors) setModelColors(vaultResult.modelColors);
