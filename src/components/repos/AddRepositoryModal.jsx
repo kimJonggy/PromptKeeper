@@ -26,6 +26,7 @@ import {
   LANGUAGE_COLORS,
   BENTO_CARD_COLORS 
 } from '../../constants/repositoryConstants.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 export default function AddRepositoryModal({ isOpen, onClose, onAdd, existingRepos = [], subCategories = [] }) {
   const [urlInput, setUrlInput] = useState('');
@@ -172,6 +173,8 @@ export default function AddRepositoryModal({ isOpen, onClose, onAdd, existingRep
     }
   };
 
+  const dialogRef = useDialogA11y(handleClose, 'Add Repository', isOpen);
+
   if (!isOpen) return null;
 
   const parsedUrl = normalizeGitHubUrl(urlInput);
@@ -179,6 +182,7 @@ export default function AddRepositoryModal({ isOpen, onClose, onAdd, existingRep
 
   return (
     <div 
+      ref={dialogRef}
       className="modal-overlay" 
       onClick={handleClose} 
       style={{ 

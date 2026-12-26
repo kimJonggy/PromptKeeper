@@ -28,7 +28,7 @@ export default function Sidebar() {
   const {
     prompts, categories, catFilter, setCatFilter, setTagFilter,
     openNew: onNew, setShowIO, sidebarOpen: isOpen, setSidebarOpen,
-    categoryColors: catColors, setCategoryColors, addCategory: onAddCat,
+    categoryColors: catColors, setCategoryColors, updateCollectionColor, addCategory: onAddCat,
     renameCategory: onRenameCat, deleteCategory: onDeleteCat,
     requestConfirm, activeNav, setActiveNav, sort, setSort, theme, toggleTheme,
     repositories, bookmarks, setCommandPaletteOpen, collectionStats, setAuthModalOpen,
@@ -42,7 +42,7 @@ export default function Sidebar() {
     }
   };
   const onImportExport = () => { setShowIO(true); closeMobile(); };
-  const setCatColor = (cat, col) => setCategoryColors(prev => ({ ...prev, [cat]: col }));
+  const setCatColor = (cat, col) => updateCollectionColor(cat, col);
   
   const [catsExpanded, setCatsExpanded] = useState(true);
   const [newCatName, setNewCatName] = useState('');
@@ -80,6 +80,8 @@ export default function Sidebar() {
       {/* Mobile Close Button */}
       <button 
         onClick={onClose}
+        aria-label="Close navigation"
+        title="Close navigation"
         style={{ 
           position: 'absolute', 
           top: 14, 

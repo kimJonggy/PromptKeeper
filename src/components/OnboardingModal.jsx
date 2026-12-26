@@ -1,6 +1,7 @@
 import React from 'react';
 import { X } from 'lucide-react';
 import logoImg from '../assets/logo.png';
+import { useDialogA11y } from '../hooks/useDialogA11y.js';
 
 export default function OnboardingModal({ onChoose, onComplete }) {
   const handleAction = (choice) => {
@@ -10,8 +11,10 @@ export default function OnboardingModal({ onChoose, onComplete }) {
     }
   };
 
+  const dialogRef = useDialogA11y(() => handleAction('keep'), 'Welcome to Prompt Keeper');
+
   return (
-    <div className="modal-overlay" onClick={() => handleAction('fresh')}>
+    <div ref={dialogRef} className="modal-overlay" onClick={() => handleAction('keep')}>
       <div 
         className="industrial-modal bento-card" 
         style={{ 
@@ -29,7 +32,8 @@ export default function OnboardingModal({ onChoose, onComplete }) {
       >
         {/* Close Button */}
         <button
-          onClick={() => handleAction('fresh')}
+          onClick={() => handleAction('keep')}
+          aria-label="Close onboarding"
           style={{
             position: 'absolute',
             top: 14,

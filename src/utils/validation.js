@@ -2,6 +2,7 @@
  * Validation and sanitization utilities for PromptKeeper data structures.
  */
 import { extractDomain } from '../services/bookmarkService.js';
+import { generateUUID } from './uuid.js';
 
 export function sanitizeTag(tag) {
   if (typeof tag !== 'string') return '';
@@ -49,7 +50,7 @@ export function validatePrompt(p) {
 
   const sanitized = {
     ...p,
-    id: p.id !== undefined && p.id !== null ? p.id : `pk_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+    id: p.id !== undefined && p.id !== null ? p.id : generateUUID(),
     title: title || 'Untitled Prompt',
     body,
     tags,
@@ -143,7 +144,7 @@ export function validateBookmark(b) {
 
   const sanitized = {
     ...b,
-    id: b.id !== undefined && b.id !== null ? String(b.id) : `bm_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+    id: b.id !== undefined && b.id !== null ? String(b.id) : generateUUID(),
     url,
     title: title || domain || url,
     description,

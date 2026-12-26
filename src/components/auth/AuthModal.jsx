@@ -16,6 +16,8 @@ import {
 } from '../../services/supabaseClient.js';
 import { syncEngine } from '../../services/syncEngine.js';
 import { outboxService } from '../../db/outboxService.js';
+import { getActiveScope, setActiveScope, SCOPE_UPLOAD_FLAG } from '../../utils/scope.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 export default function AuthModal({ isOpen, onClose, promptsCount = 0, reposCount = 0, onSyncComplete }) {
   const [tab, setTab] = useState('signin'); // 'signin' | 'signup'
@@ -25,6 +27,7 @@ export default function AuthModal({ isOpen, onClose, promptsCount = 0, reposCoun
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [currentUser, setCurrentUser] = useState(null);
+  const [scopeChoiceUser, setScopeChoiceUser] = useState(null);
   const [syncState, setSyncState] = useState(syncEngine.getState());
   const [pendingOutbox, setPendingOutbox] = useState(0);
 
@@ -63,6 +66,8 @@ export default function AuthModal({ isOpen, onClose, promptsCount = 0, reposCoun
     };
   }, [configured, isOpen]);
 
+  const dialogRef = useDialogA11y(onClose, 'Cloud Synchronization', isOpen);
+
   if (!isOpen) return null;
 
   async function handleAuthSubmit(e) {
@@ -76,6 +81,18 @@ export default function AuthModal({ isOpen, onClose, promptsCount = 0, reposCoun
         const { user, error } = await signInWithEmail(email, password);
         if (error) throw error;
         setCurrentUser(user);
+        const activeScope = getActiveScope();
+        if (user && activeScope !== user.id) {
+          if (activeScope === 'local') {
+            setScopeChoiceUser(user);
+            setSuccessMsg('Signed in. Choose how to use this device\'s local library.');
+            return;
+          }
+          setActiveScope(user.id);
+          localStorage.removeItem(SCOPE_UPLOAD_FLAG);
+          window.location.reload();
+          return;
+        }
         setSuccessMsg('Successfully signed in! Starting cloud sync...');
         await syncEngine.syncNow();
         if (onSyncComplete) onSyncComplete();
@@ -100,12 +117,31 @@ export default function AuthModal({ isOpen, onClose, promptsCount = 0, reposCoun
     }
   }
 
+  function applyScopeChoice(uploadLocal) {
+    const user = scopeChoiceUser || currentUser;
+    if (!user) return;
+    setActiveScope(user.id);
+    if (uploadLocal) {
+      localStorage.setItem(SCOPE_UPLOAD_FLAG, '1');
+    } else {
+      localStorage.removeItem(SCOPE_UPLOAD_FLAG);
+    }
+    window.location.reload();
+  }
+
   async function handleSignOut() {
     setLoading(true);
     try {
       await signOut();
+      setScopeChoiceUser(null);
+      if (getActiveScope() !== 'local') {
+        setActiveScope('local');
+        localStorage.removeItem(SCOPE_UPLOAD_FLAG);
+        window.location.reload();
+        return;
+      }
       setCurrentUser(null);
-      setSuccessMsg('Signed out. Your local prompts and repositories remain saved on this device.');
+      setSuccessMsg('Signed out.');
     } catch (err) {
       setErrorMsg(err.message);
     } finally {
@@ -132,7 +168,7 @@ export default function AuthModal({ isOpen, onClose, promptsCount = 0, reposCoun
   }
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div className="modal-overlay" ref={dialogRef} onClick={onClose}>
       <div 
         className="industrial-modal" 
         onClick={e => e.stopPropagation()} 
@@ -190,7 +226,37 @@ export default function AuthModal({ isOpen, onClose, promptsCount = 0, reposCoun
                 Continue In Offline Mode
               </button>
             </div>
-          ) : currentUser ? (
+          ) : currentUser ? scopeChoiceUser ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ fontSize: 13, color: 'var(--text-primary)', lineHeight: 1.5 }}>
+                This device has a local library stored outside any account. Upload it to <strong>{scopeChoiceUser.email}</strong>, or start from the cloud library on this account.
+              </div>
+              <button
+                type="button"
+                className="btn btn-fw"
+                onClick={() => applyScopeChoice(true)}
+                style={{ background: 'var(--accent)', color: '#000', fontWeight: 700, padding: '10px 16px', borderRadius: 'var(--radius-sm)' }}
+              >
+                Upload local library
+              </button>
+              <button
+                type="button"
+                className="btn btn-fw"
+                onClick={() => applyScopeChoice(false)}
+                style={{ background: 'var(--bg-surface-hover)', color: 'var(--text-primary)', border: '1px solid var(--border-subtle)', padding: '10px 16px', borderRadius: 'var(--radius-sm)' }}
+              >
+                Use cloud library only
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={handleSignOut}
+                style={{ background: 'transparent', border: '1px solid var(--border-subtle)', color: 'var(--text-secondary)', padding: '8px 12px', borderRadius: 'var(--radius-sm)', fontSize: 12 }}
+              >
+                Sign Out
+              </button>
+            </div>
+          ) : (
             /* Signed In State */
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius)', padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>

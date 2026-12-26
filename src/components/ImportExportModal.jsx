@@ -16,7 +16,8 @@ import { validateVault } from '../utils/validation.js';
 import { verifyDatabaseIntegrity, exportAllData } from '../db/migrationService.js';
 import { isIndexedDBSupported } from '../db/index.js';
 import { parseNetscapeBookmarks } from '../utils/bookmarkParser.js';
-import { bookmarkRepository } from '../db/repository.js';
+import { bookmarkRepository, replaceVaultImport } from '../db/repository.js';
+import { useDialogA11y } from '../hooks/useDialogA11y.js';
 
 export default function ImportExportModal() {
   const {
@@ -39,11 +40,13 @@ export default function ImportExportModal() {
     isMigrating,
     runMigration,
     resetVault,
+    requestConfirm,
     accent,
     setAccent
   } = useApp();
 
   const onClose = () => setShowIO(false);
+  const dialogRef = useDialogA11y(onClose, 'Import Export');
   const [tab, setTab] = useState('export'); // 'export' | 'import' | 'storage'
   const [importText, setImportText] = useState('');
   const [err, setErr] = useState('');
@@ -91,7 +94,27 @@ export default function ImportExportModal() {
     setTimeout(() => setCopied(false), 1500);
   }
 
-  function doImport() {
+  async function applyFullVault(vaultResult) {
+    try {
+      const saved = await replaceVaultImport({
+        prompts: vaultResult.validPrompts,
+        repositories: Array.isArray(vaultResult.repositories) ? vaultResult.repositories : [],
+        bookmarks: Array.isArray(vaultResult.bookmarks) ? vaultResult.bookmarks : [],
+        categoryColors: vaultResult.categoryColors || categoryColors || {}
+      });
+      setPrompts(saved.prompts);
+      if (setRepositories) setRepositories(saved.repositories);
+      if (setBookmarks) setBookmarks(saved.bookmarks);
+      if (vaultResult.categories) setCategories(vaultResult.categories);
+      if (vaultResult.categoryColors) setCategoryColors(vaultResult.categoryColors);
+      if (vaultResult.modelColors) setModelColors(vaultResult.modelColors);
+      onClose();
+    } catch (e) {
+      setErr(e.message || 'Restore failed');
+    }
+  }
+
+  async function doImport() {
     try {
       const parsed = JSON.parse(importText);
       const vaultResult = validateVault(parsed);
@@ -101,24 +124,22 @@ export default function ImportExportModal() {
       }
 
       if (!vaultResult.isFullVault) {
-        // Prompt array import
+        // Prompt array import (adds new prompts)
         onImport(vaultResult.validPrompts);
-      } else {
-        // Full vault restoration
-        if (vaultResult.validPrompts.length > 0) {
-          setPrompts(vaultResult.validPrompts);
-        }
-        if (Array.isArray(parsed.repositories) && setRepositories) {
-          setRepositories(parsed.repositories);
-        }
-        if (Array.isArray(parsed.bookmarks) && setBookmarks) {
-          setBookmarks(parsed.bookmarks);
-        }
-        if (vaultResult.categories) setCategories(vaultResult.categories);
-        if (vaultResult.categoryColors) setCategoryColors(vaultResult.categoryColors);
-        if (vaultResult.modelColors) setModelColors(vaultResult.modelColors);
+        onClose();
+        return;
       }
-      onClose();
+
+      // Full vault restore replaces local data after confirmation.
+      if (requestConfirm) {
+        requestConfirm({
+          title: 'REPLACE VAULT',
+          message: 'This will replace all current local prompts, repositories, bookmarks, and collections with this backup. Continue?',
+          onConfirm: () => { applyFullVault(vaultResult); }
+        });
+      } else {
+        await applyFullVault(vaultResult);
+      }
     } catch (e) {
       setErr(e.message || 'Invalid JSON format');
     }
@@ -189,7 +210,7 @@ export default function ImportExportModal() {
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div ref={dialogRef} className="modal-overlay" onClick={onClose}>
       <div
         className="industrial-modal"
         onClick={e => e.stopPropagation()}

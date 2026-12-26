@@ -1,4 +1,5 @@
 import { X, AlertTriangle, ExternalLink, ArrowRight, Copy } from 'lucide-react';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 /**
  * DuplicateModal
@@ -16,12 +17,14 @@ export default function DuplicateModal({
   onSkip,
   onSaveAnyway
 }) {
+  const dialogRef = useDialogA11y(onClose, 'Duplicate Item', Boolean(isOpen && duplicateInfo));
+
   if (!isOpen || !duplicateInfo) return null;
 
   const { existingItem, type, reason } = duplicateInfo;
 
   return (
-    <div className="modal-overlay" onClick={onClose} style={{ zIndex: 1200 }}>
+    <div ref={dialogRef} className="modal-overlay" onClick={onClose} style={{ zIndex: 1200 }}>
       <div
         className="industrial-modal"
         onClick={e => e.stopPropagation()}

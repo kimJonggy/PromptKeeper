@@ -33,6 +33,14 @@ export default function PromptCard({ p }) {
     }
   };
 
+  const onCardKeyDown = (e) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onClick();
+    }
+  };
+
   const handleToggleSelect = (e) => {
     e.stopPropagation();
     setBulkSelectedIds(prev => 
@@ -62,6 +70,10 @@ export default function PromptCard({ p }) {
     return (
       <div
         className={`list-row ${isActive ? 'active-row' : ''}`}
+        role="button"
+        tabIndex={0}
+        aria-label={`Open prompt ${p.title || ''}`}
+        onKeyDown={onCardKeyDown}
         onClick={onClick}
         style={{
           display: 'flex',
@@ -180,8 +192,8 @@ export default function PromptCard({ p }) {
               type="button"
               onClick={(e) => { e.stopPropagation(); openRunner(p); }}
               style={{
-                background: 'rgba(232, 255, 31, 0.08)',
-                border: '1px solid rgba(232, 255, 31, 0.22)',
+                background: 'var(--accent-muted)',
+                border: '1px solid var(--border-medium)',
                 color: 'var(--accent)',
                 fontSize: 10,
                 fontWeight: 600,
@@ -245,9 +257,9 @@ export default function PromptCard({ p }) {
             className="btn btn-sm"
             onClick={(e) => { e.stopPropagation(); openRunner(p); }}
             style={{
-              background: 'rgba(232, 255, 31, 0.08)',
+              background: 'var(--accent-muted)',
               color: 'var(--accent)',
-              border: '1px solid rgba(232, 255, 31, 0.25)',
+              border: '1px solid var(--border-medium)',
               fontWeight: 600,
               fontSize: 11,
               height: 28,
@@ -291,6 +303,10 @@ export default function PromptCard({ p }) {
   return (
     <div
       className={`card-hover ${isActive ? 'active-card' : ''}`}
+      role="button"
+      tabIndex={0}
+      aria-label={`Open prompt ${p.title || ''}`}
+      onKeyDown={onCardKeyDown}
       onClick={onClick}
       style={{
         padding: '16px 18px',
@@ -379,7 +395,7 @@ export default function PromptCard({ p }) {
           <button
             onClick={e => { e.stopPropagation(); togglePinPrompt(p.id); }}
             style={{
-              background: p.isPinned ? 'rgba(232, 255, 31, 0.12)' : 'rgba(255, 255, 255, 0.04)',
+              background: p.isPinned ? 'var(--accent-muted)' : 'var(--bg-card)',
               border: p.isPinned ? '1px solid var(--accent)' : '1px solid rgba(255, 255, 255, 0.08)',
               color: p.isPinned ? 'var(--accent)' : 'var(--text-tertiary)',
               padding: '3px 5px',
@@ -460,8 +476,8 @@ export default function PromptCard({ p }) {
               type="button"
               onClick={(e) => { e.stopPropagation(); openRunner(p); }}
               style={{
-                background: 'rgba(232, 255, 31, 0.08)',
-                border: '1px solid rgba(232, 255, 31, 0.22)',
+                background: 'var(--accent-muted)',
+                border: '1px solid var(--border-medium)',
                 color: 'var(--accent)',
                 padding: '2px 7px',
                 fontSize: 10,

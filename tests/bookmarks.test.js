@@ -48,11 +48,10 @@ describe('Website Bookmark & Markdown Notes System', () => {
       expect(extractDomain('invalid')).toBe('invalid');
     });
 
-    it('generates high-resolution Google Favicon service URL', () => {
+    it('generates a local favicon data URI without a third-party request', () => {
       const fav = getFaviconUrl('https://developer.mozilla.org');
-      expect(fav).toContain('https://www.google.com/s2/favicons');
-      expect(fav).toContain('developer.mozilla.org');
-      expect(fav).toContain('sz=32');
+      expect(fav.startsWith('data:image/svg+xml')).toBe(true);
+      expect(fav).not.toContain('google.com');
     });
 
     it('infers human-readable bookmark titles from domain and path', () => {
@@ -110,11 +109,44 @@ describe('Website Bookmark & Markdown Notes System', () => {
   });
 
   describe('useBookmarks domain hook lifecycle', () => {
-    it('seeds starter bookmarks on fresh install', () => {
+    it('starts empty on fresh install', async () => {
       const { result } = renderHook(() => useBookmarks());
-      expect(result.current.bookmarks.length).toBeGreaterThanOrEqual(3);
-      expect(result.current.bookmarks.some(b => b.domain === 'developer.mozilla.org')).toBe(true);
-      expect(result.current.bookmarks.some(b => b.domain === 'tailwindcss.com')).toBe(true);
+      await new Promise(r => setTimeout(r, 20));
+      expect(result.current.bookmarks).toEqual([]);
+    });
+
+    function seedBookmark(result) {
+      act(() => {
+        result.current.addBookmark({
+          url: 'https://sample.example.com',
+          title: 'Sample Bookmark'
+        });
+      });
+    }
+
+    it('does not overwrite existing localStorage bookmarks with starter defaults', async () => {
+      const { db: dexie } = await import('../src/db/index.js');
+      await dexie.resources.clear();
+      await dexie.bookmarks.clear();
+      localStorage.setItem('pk_storage_driver', 'indexeddb');
+      localStorage.setItem('pk_bookmarks', JSON.stringify([
+        {
+          id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+          url: 'https://user.example.com',
+          title: 'User Saved Bookmark',
+          domain: 'user.example.com',
+          status: 'reading',
+          createdAt: Date.now(),
+          updatedAt: Date.now()
+        }
+      ]));
+
+      renderHook(() => useBookmarks());
+      await new Promise(r => setTimeout(r, 30));
+
+      const all = await bookmarkRepository.getAll();
+      expect(all.some(b => b.title === 'User Saved Bookmark')).toBe(true);
+      expect(all.some(b => b.title === 'MDN Web Docs')).toBe(false);
     });
 
     it('adds a new bookmark and prevents duplicates', () => {
@@ -152,6 +184,7 @@ describe('Website Bookmark & Markdown Notes System', () => {
 
     it('updates bookmark notes, title, and status', () => {
       const { result } = renderHook(() => useBookmarks());
+      seedBookmark(result);
       const target = result.current.bookmarks[0];
 
       act(() => {
@@ -170,6 +203,7 @@ describe('Website Bookmark & Markdown Notes System', () => {
 
     it('toggles favorite and pin states', () => {
       const { result } = renderHook(() => useBookmarks());
+      seedBookmark(result);
       const target = result.current.bookmarks[0];
       const initialFav = !!target.isFavorite;
       const initialPin = !!target.isPinned;
@@ -186,6 +220,7 @@ describe('Website Bookmark & Markdown Notes System', () => {
 
     it('deletes bookmark accurately', () => {
       const { result } = renderHook(() => useBookmarks());
+      seedBookmark(result);
       const target = result.current.bookmarks[0];
 
       act(() => {

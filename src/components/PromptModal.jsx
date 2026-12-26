@@ -13,6 +13,7 @@ import { TagPill, VarHighlight, ModelBadge } from './UI.jsx';
 import { extractVars } from '../data.js';
 import { useApp } from '../context/AppContext.jsx';
 import { BENTO_CARD_COLORS, getDeepCardColor } from '../constants/repositoryConstants.js';
+import { useDialogA11y } from '../hooks/useDialogA11y.js';
 
 export default function PromptModal() {
   const {
@@ -34,6 +35,7 @@ export default function PromptModal() {
     setShowModal(false);
     setEditPrompt(null);
   };
+  const dialogRef = useDialogA11y(onClose, 'Prompt Editor');
   const empty = { title: '', body: '', tags: [], category: 'Coding', model: Object.keys(modelColors)[0] || 'Claude', fav: false, color: '', notes: '', linkedPromptId: null, linkedRepoIds: [] };
   const [form, setForm] = useState(initial || empty);
   const [tagInput, setTagInput] = useState('');
@@ -144,7 +146,7 @@ export default function PromptModal() {
   }
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div ref={dialogRef} className="modal-overlay" onClick={onClose}>
       <div
         className="industrial-modal"
         onClick={e => e.stopPropagation()}

@@ -2,115 +2,77 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { bookmarkRepository } from '../db/repository.js';
 import { isIndexedDBSupported } from '../db/index.js';
 import { STORAGE_DRIVER_KEY } from '../db/migrationService.js';
+import { syncEngine } from '../services/syncEngine.js';
+import { getScopedItem, setScopedItem } from '../utils/scope.js';
 import { validateBookmark } from '../utils/validation.js';
 import { normalizeBookmarkUrl, extractDomain } from '../services/bookmarkService.js';
 
 const STORAGE_KEY = 'pk_bookmarks';
 
-export const DEFAULT_BOOKMARKS = [
-  {
-    id: 'b0000001-0000-4000-8000-000000000001',
-    url: 'https://developer.mozilla.org/en-US/',
-    title: 'MDN Web Docs',
-    domain: 'developer.mozilla.org',
-    description: 'The premier open resources and specifications for web developers.',
-    personalNotes: '### MDN Web Architecture\nEssential reference for CSS Grid, Flexbox, Web APIs, and JavaScript primitives.',
-    notes: '### MDN Web Architecture\nEssential reference for CSS Grid, Flexbox, Web APIs, and JavaScript primitives.',
-    category: 'Documentation',
-    tags: ['web', 'reference', 'javascript', 'css'],
-    status: 'reference',
-    isFavorite: true,
-    isPinned: true,
-    createdAt: Date.now() - 86400000 * 3,
-    updatedAt: Date.now(),
-    collections: ['Documentation'],
-    linkedPromptIds: [],
-    linkedRepoIds: []
-  },
-  {
-    id: 'b0000001-0000-4000-8000-000000000002',
-    url: 'https://tailwindcss.com/docs',
-    title: 'Tailwind CSS Documentation',
-    domain: 'tailwindcss.com',
-    description: 'Rapidly build modern websites without ever leaving your HTML.',
-    personalNotes: '### Styling Tokens\nUse utility-first tokens for typography and responsive design consistency.',
-    notes: '### Styling Tokens\nUse utility-first tokens for typography and responsive design consistency.',
-    category: 'Design & UX',
-    tags: ['css', 'tailwind', 'styling', 'frontend'],
-    status: 'tools',
-    isFavorite: false,
-    isPinned: false,
-    createdAt: Date.now() - 86400000 * 2,
-    updatedAt: Date.now(),
-    collections: ['Design & UX'],
-    linkedPromptIds: [],
-    linkedRepoIds: []
-  },
-  {
-    id: 'b0000001-0000-4000-8000-000000000003',
-    url: 'https://antigravity.google/',
-    title: 'Google Antigravity Documentation',
-    domain: 'antigravity.google',
-    description: 'The autonomous developer agent and interactive knowledge platform by Google DeepMind.',
-    personalNotes: '### Agent Architecture\n- Subagents, MCP tools, and dynamic workflows.\n- Best practices for local-first developer extensions.',
-    notes: '### Agent Architecture\n- Subagents, MCP tools, and dynamic workflows.\n- Best practices for local-first developer extensions.',
-    category: 'AI & ML',
-    tags: ['ai', 'agentic', 'deepmind', 'google'],
-    status: 'reading',
-    isFavorite: false,
-    isPinned: false,
-    createdAt: Date.now() - 86400000 * 1,
-    updatedAt: Date.now(),
-    collections: ['AI & ML'],
-    linkedPromptIds: [],
-    linkedRepoIds: ['88472910-0000-4000-8000-000000000001']
-  }
-];
-
 export function useBookmarks({ toast } = {}) {
   const [bookmarks, setBookmarks] = useState(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
+      const saved = getScopedItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed)) {
           return parsed.map(b => validateBookmark(b).sanitized).filter(Boolean);
         }
       }
     } catch (e) {
       console.warn('Failed to load bookmarks from localStorage:', e);
     }
-    return DEFAULT_BOOKMARKS;
+    return [];
   });
 
-  // Initial load from IndexedDB if active storage driver
+  const loadFromDb = useCallback(async (allowEmpty = false) => {
+    if (!isIndexedDBSupported()) return;
+    const driver = localStorage.getItem(STORAGE_DRIVER_KEY);
+    if (driver === 'localstorage') return;
+
+    try {
+      const dbBookmarks = await bookmarkRepository.getAll();
+      if (Array.isArray(dbBookmarks) && dbBookmarks.length > 0) {
+        setBookmarks(dbBookmarks);
+      } else if (allowEmpty) {
+        setBookmarks([]);
+      } else {
+        // Persist existing local bookmarks (if any) into IndexedDB; keep empty otherwise.
+        let initial = [];
+        try {
+          const raw = getScopedItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) initial = parsed;
+          }
+        } catch {
+          // ignore malformed local storage
+        }
+        if (initial.length > 0) {
+          await bookmarkRepository.bulkPut(initial.map(b => validateBookmark(b).sanitized).filter(Boolean));
+        } else {
+          setBookmarks([]);
+        }
+      }
+    } catch (err) {
+      console.warn('Failed to load bookmarks from IndexedDB:', err);
+    }
+  }, []);
+
+  // Initial load from IndexedDB, and refresh after a cloud pull.
   useEffect(() => {
     let isMounted = true;
-    async function loadFromDb() {
-      if (!isIndexedDBSupported()) return;
-      const driver = localStorage.getItem(STORAGE_DRIVER_KEY);
-      if (driver === 'localstorage') return;
-
-      try {
-        const dbBookmarks = await bookmarkRepository.getAll();
-        if (isMounted && Array.isArray(dbBookmarks) && dbBookmarks.length > 0) {
-          setBookmarks(dbBookmarks);
-        } else if (isMounted && dbBookmarks.length === 0) {
-          // Seed defaults into IndexedDB
-          await bookmarkRepository.bulkPut(DEFAULT_BOOKMARKS);
-        }
-      } catch (err) {
-        console.warn('Failed to load bookmarks from IndexedDB:', err);
-      }
-    }
-    loadFromDb();
-    return () => { isMounted = false; };
-  }, []);
+    loadFromDb(false);
+    const unsub = syncEngine.subscribe(state => {
+      if (isMounted && state.status === 'synced') loadFromDb(true);
+    });
+    return () => { isMounted = false; unsub(); };
+  }, [loadFromDb]);
 
   // Dual-write persistence to localStorage
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(bookmarks));
+      setScopedItem(STORAGE_KEY, JSON.stringify(bookmarks));
     } catch (e) {
       console.warn('Failed to persist bookmarks to localStorage:', e);
     }

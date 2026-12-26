@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { getScopedItem, setScopedItem } from './utils/scope.js';
 
 export function useLocalStorage(key, init) {
   const [state, setState] = useState(() => {
     try {
-      const v = localStorage.getItem(key);
+      const v = getScopedItem(key);
       return v ? JSON.parse(v) : init;
     } catch {
       return init;
@@ -12,7 +13,7 @@ export function useLocalStorage(key, init) {
 
   useEffect(() => {
     try {
-      localStorage.setItem(key, JSON.stringify(state));
+      setScopedItem(key, JSON.stringify(state));
     } catch (e) {
       console.warn(`Failed to persist ${key} to localStorage:`, e);
     }

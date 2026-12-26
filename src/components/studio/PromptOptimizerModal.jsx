@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { optimizePrompt } from '../../services/promptOptimizerService.js';
 import { useApp } from '../../context/AppContext.jsx';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 const PRESETS = [
   {
@@ -56,6 +57,8 @@ export default function PromptOptimizerModal({
     return optimizePrompt(initialText, preset);
   }, [initialText, preset]);
 
+  const dialogRef = useDialogA11y(onClose, 'Prompt Optimizer', isOpen);
+
   if (!isOpen) return null;
 
   const { optimized, domain, improvements, scoreBoost } = optimizationResult;
@@ -85,6 +88,7 @@ export default function PromptOptimizerModal({
 
   return (
     <div
+      ref={dialogRef}
       className="modal-overlay"
       onClick={onClose}
       style={{

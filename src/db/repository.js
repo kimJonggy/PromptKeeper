@@ -74,6 +74,9 @@ export const promptRepository = {
         variableConfig: p.variableConfig || null,
         linkedPromptId: p.linkedPromptId || null,
         linkedRepoIds: p.linkedRepoIds || [],
+        isPinned: Boolean(p.isPinned),
+        status: p.status || null,
+        color: p.color || '',
         collections: resColMap.get(p.resourceId) || (p.category && p.category !== 'All' ? [p.category] : []),
         versions: promptVersions,
         currentVersion: p.currentVersion || 1
@@ -128,21 +131,28 @@ export const promptRepository = {
           variableConfig: sanitized.variableConfig || null,
           linkedPromptId: sanitized.linkedPromptId || null,
           linkedRepoIds: sanitized.linkedRepoIds || [],
-          history: sanitized.history || []
+          history: sanitized.history || [],
+          isPinned: Boolean(sanitized.isPinned),
+          status: sanitized.status || null,
+          color: sanitized.color || ''
         });
 
-        // If version snapshot history was passed, persist new ones
+        // Replace version snapshots for this prompt (stable ids, no duplicates)
         if (Array.isArray(sanitized.versions) && sanitized.versions.length > 0) {
-          const versionItems = sanitized.versions.map((v, i) => ({
-            id: v.id || generateUUID(),
-            promptId: resourceId,
-            versionNumber: v.version || (sanitized.versions.length - i),
-            title: v.title || sanitized.title,
-            body: v.body || sanitized.body,
-            notes: v.note || v.notes || '',
-            createdAt: v.timestamp || now,
-            commitMessage: v.note || 'Snapshot before update'
-          }));
+          const versionItems = sanitized.versions.map((v, i) => {
+            const versionNumber = v.version || (sanitized.versions.length - i);
+            return {
+              id: v.id ? ensureUUID(v.id) : ensureUUID(`${resourceId}:v:${versionNumber}:${i}`),
+              promptId: resourceId,
+              versionNumber,
+              title: v.title || sanitized.title,
+              body: v.body || sanitized.body,
+              notes: v.note || v.notes || '',
+              createdAt: v.timestamp || now,
+              commitMessage: v.note || 'Snapshot before update'
+            };
+          });
+          await db.promptVersions.where('promptId').equals(resourceId).delete();
           await db.promptVersions.bulkPut(versionItems);
         }
       }
@@ -175,7 +185,7 @@ export const promptRepository = {
    * Deletes a prompt and its related metadata from Dexie.
    * @param {string} id
    */
-  async delete(id) {
+  async delete(id, options = {}) {
     if (!isIndexedDBSupported()) return;
     const strId = String(id);
 
@@ -196,15 +206,17 @@ export const promptRepository = {
       }
     );
 
-    // Queue delete mutation
-    try {
-      await outboxService.queueMutation({
-        entity: 'prompt',
-        entityId: strId,
-        operation: 'DELETE'
-      });
-    } catch (err) {
-      console.warn('Failed to queue prompt delete mutation:', err);
+    // Queue delete mutation (skipped when applying a remote tombstone)
+    if (!options.skipOutbox) {
+      try {
+        await outboxService.queueMutation({
+          entity: 'prompt',
+          entityId: strId,
+          operation: 'DELETE'
+        });
+      } catch (err) {
+        console.warn('Failed to queue prompt delete mutation:', err);
+      }
     }
   }
 };
@@ -263,6 +275,11 @@ export const repositoryRepository = {
         isFavorite: Boolean(res.fav),
         isPinned: Boolean(repo.isPinned),
         defaultBranch: repo.defaultBranch || 'main',
+        color: repo.color || '',
+        subCategory: repo.subCategory || '',
+        category: repo.category || '',
+        customTitle: repo.customTitle || '',
+        latestRelease: repo.latestRelease || '',
         collections: resColMap.get(repo.resourceId) || []
       };
     });
@@ -313,13 +330,19 @@ export const repositoryRepository = {
         personalNotes: repo.personalNotes || '',
         tags: Array.isArray(repo.tags) ? repo.tags : [],
         isPinned: Boolean(repo.isPinned),
-        defaultBranch: repo.defaultBranch || 'main'
+        defaultBranch: repo.defaultBranch || 'main',
+        color: repo.color || '',
+        subCategory: repo.subCategory || '',
+        category: repo.category || '',
+        customTitle: repo.customTitle || '',
+        latestRelease: repo.latestRelease || ''
       });
     });
 
     const compositeRepo = {
       ...repo,
       id: resourceId,
+      savedAt: savedTimestamp,
       updatedAt: now
     };
 
@@ -343,7 +366,7 @@ export const repositoryRepository = {
    * Deletes a repository from Dexie.
    * @param {string} id
    */
-  async delete(id) {
+  async delete(id, options = {}) {
     if (!isIndexedDBSupported()) return;
     const strId = String(id);
 
@@ -353,17 +376,23 @@ export const repositoryRepository = {
       await db.resourceCollections.where('resourceId').equals(strId).delete();
     });
 
-    try {
-      await outboxService.queueMutation({
-        entity: 'repo',
-        entityId: strId,
-        operation: 'DELETE'
-      });
-    } catch (err) {
-      console.warn('Failed to queue repo delete mutation:', err);
+    if (!options.skipOutbox) {
+      try {
+        await outboxService.queueMutation({
+          entity: 'repo',
+          entityId: strId,
+          operation: 'DELETE'
+        });
+      } catch (err) {
+        console.warn('Failed to queue repo delete mutation:', err);
+      }
     }
   }
 };
+
+export function collectionIdFromName(name) {
+  return `col-${String(name || '').toLowerCase().replace(/[^a-z0-9]/g, '-')}`;
+}
 
 /**
  * CollectionRepository: Handles collection entities and resource links in Dexie
@@ -385,7 +414,7 @@ export const collectionRepository = {
    */
   async save(col, options = {}) {
     if (!isIndexedDBSupported()) return col;
-    const id = col.id || `col-${col.name.toLowerCase().replace(/[^a-z0-9]/g, '-')}`;
+    const id = col.id || collectionIdFromName(col.name);
     const now = Date.now();
     await db.collections.put({
       id,
@@ -418,21 +447,23 @@ export const collectionRepository = {
    * Deletes a collection and unlinks resources.
    * @param {string} id
    */
-  async delete(id) {
+  async delete(id, options = {}) {
     if (!isIndexedDBSupported()) return;
     await db.transaction('rw', [db.collections, db.resourceCollections], async () => {
       await db.collections.delete(id);
       await db.resourceCollections.where('collectionId').equals(id).delete();
     });
 
-    try {
-      await outboxService.queueMutation({
-        entity: 'collection',
-        entityId: id,
-        operation: 'DELETE'
-      });
-    } catch (err) {
-      console.warn('Failed to queue collection delete mutation:', err);
+    if (!options.skipOutbox) {
+      try {
+        await outboxService.queueMutation({
+          entity: 'collection',
+          entityId: id,
+          operation: 'DELETE'
+        });
+      } catch (err) {
+        console.warn('Failed to queue collection delete mutation:', err);
+      }
     }
   },
 
@@ -443,11 +474,23 @@ export const collectionRepository = {
    */
   async link(resourceId, collectionId) {
     if (!isIndexedDBSupported()) return;
+    const rid = String(resourceId);
+    const cid = String(collectionId);
     await db.resourceCollections.put({
-      resourceId: String(resourceId),
-      collectionId: String(collectionId),
+      resourceId: rid,
+      collectionId: cid,
       addedAt: Date.now()
     });
+    try {
+      await outboxService.queueMutation({
+        entity: 'link',
+        entityId: `${rid}::${cid}`,
+        operation: 'INSERT',
+        payload: { resourceId: rid, collectionId: cid }
+      });
+    } catch (err) {
+      console.warn('Failed to queue collection link mutation:', err);
+    }
   },
 
   /**
@@ -457,12 +500,180 @@ export const collectionRepository = {
    */
   async unlink(resourceId, collectionId) {
     if (!isIndexedDBSupported()) return;
+    const rid = String(resourceId);
+    const cid = String(collectionId);
     await db.resourceCollections
       .where('[resourceId+collectionId]')
-      .equals([String(resourceId), String(collectionId)])
+      .equals([rid, cid])
       .delete();
+    try {
+      await outboxService.queueMutation({
+        entity: 'link',
+        entityId: `${rid}::${cid}`,
+        operation: 'DELETE',
+        payload: { resourceId: rid, collectionId: cid }
+      });
+    } catch (err) {
+      console.warn('Failed to queue collection unlink mutation:', err);
+    }
   }
 };
+
+/**
+ * Deletes one resource by id, looking up which table owns it so only one
+ * delete mutation is queued.
+ * @param {string} id
+ * @returns {Promise<'prompt'|'repo'|'bookmark'|null>}
+ */
+export async function deleteResourceById(id) {
+  if (!isIndexedDBSupported()) return null;
+  const strId = String(id);
+  if (await db.prompts.get(strId)) {
+    await promptRepository.delete(strId);
+    return 'prompt';
+  }
+  if (await db.repositories.get(strId)) {
+    await repositoryRepository.delete(strId);
+    return 'repo';
+  }
+  if (db.bookmarks && await db.bookmarks.get(strId)) {
+    await bookmarkRepository.delete(strId);
+    return 'bookmark';
+  }
+  return null;
+}
+
+/**
+ * Persists a full vault import/restore through the normal repositories so the
+ * data survives reload and gets queued for cloud sync.
+ * @param {{ prompts?: Array<Object>, repositories?: Array<Object>, bookmarks?: Array<Object> }} data
+ */
+export async function persistVaultImport({ prompts = [], repositories = [], bookmarks = [] } = {}) {
+  if (!isIndexedDBSupported()) {
+    return { prompts, repositories, bookmarks };
+  }
+  const savedPrompts = [];
+  for (const p of prompts || []) {
+    savedPrompts.push(await promptRepository.save(p));
+  }
+  const savedRepositories = [];
+  for (const r of repositories || []) {
+    savedRepositories.push(await repositoryRepository.save(r));
+  }
+  const savedBookmarks = [];
+  for (const b of bookmarks || []) {
+    savedBookmarks.push(await bookmarkRepository.save(b));
+  }
+  return { prompts: savedPrompts, repositories: savedRepositories, bookmarks: savedBookmarks };
+}
+
+/**
+ * Replaces local resources with a full vault backup, recreates collection
+ * links, and queues tombstones for old resources/collections removed by restore.
+ */
+export async function replaceVaultImport({
+  prompts = [],
+  repositories = [],
+  bookmarks = [],
+  categoryColors = {}
+} = {}) {
+  if (!isIndexedDBSupported()) {
+    return { prompts, repositories, bookmarks };
+  }
+
+  const oldResources = await db.resources.toArray();
+  const oldCollections = await db.collections.toArray();
+
+  await db.transaction(
+    'rw',
+    [
+      db.resources,
+      db.prompts,
+      db.repositories,
+      db.bookmarks,
+      db.collections,
+      db.resourceCollections,
+      db.promptVersions,
+      db.syncOutbox
+    ],
+    async () => {
+      await db.resources.clear();
+      await db.prompts.clear();
+      await db.repositories.clear();
+      await db.bookmarks.clear();
+      await db.collections.clear();
+      await db.resourceCollections.clear();
+      await db.promptVersions.clear();
+      await db.syncOutbox.clear();
+    }
+  );
+
+  const savedPrompts = [];
+  for (const p of prompts || []) savedPrompts.push(await promptRepository.save(p));
+  const savedRepositories = [];
+  for (const r of repositories || []) savedRepositories.push(await repositoryRepository.save(r));
+  const savedBookmarks = [];
+  for (const b of bookmarks || []) savedBookmarks.push(await bookmarkRepository.save(b));
+
+  const allItems = [...savedPrompts, ...savedRepositories, ...savedBookmarks];
+  const collectionNames = new Map();
+
+  const namesFor = (item) => {
+    const names = new Set();
+    if (Array.isArray(item.collections)) item.collections.forEach(c => { if (c && c !== 'All') names.add(c); });
+    if (item.category && item.category !== 'All') names.add(item.category);
+    if (item.subCategory) names.add(item.subCategory);
+    return Array.from(names);
+  };
+
+  allItems.forEach(item => {
+    namesFor(item).forEach(name => {
+      if (!collectionNames.has(name)) {
+        collectionNames.set(name, categoryColors[name] || '#6366f1');
+      }
+    });
+  });
+
+  let position = 0;
+  for (const [name, color] of collectionNames.entries()) {
+    await collectionRepository.save({
+      id: collectionIdFromName(name),
+      name,
+      color,
+      position: position++
+    });
+  }
+
+  for (const item of allItems) {
+    for (const name of namesFor(item)) {
+      await collectionRepository.link(item.id, collectionIdFromName(name));
+    }
+  }
+
+  const newResourceIds = new Set((await db.resources.toArray()).map(r => r.id));
+  for (const old of oldResources) {
+    if (!newResourceIds.has(old.id) && ['prompt', 'repo', 'bookmark'].includes(old.type)) {
+      await outboxService.queueMutation({
+        entity: old.type,
+        entityId: old.id,
+        operation: 'DELETE'
+      });
+    }
+  }
+
+  const newCollectionIds = new Set((await db.collections.toArray()).map(c => c.id));
+  for (const oldCol of oldCollections) {
+    if (!newCollectionIds.has(oldCol.id)) {
+      await outboxService.queueMutation({
+        entity: 'collection',
+        entityId: oldCol.id,
+        operation: 'DELETE'
+      });
+    }
+  }
+
+  return { prompts: savedPrompts, repositories: savedRepositories, bookmarks: savedBookmarks };
+}
 
 /**
  * BookmarkRepository: Handles IndexedDB CRUD operations for website bookmarks & notes.
@@ -507,6 +718,8 @@ export const bookmarkRepository = {
         status: bm.status || 'inbox',
         isFavorite: Boolean(res.fav),
         isPinned: Boolean(bm.isPinned),
+        color: bm.color || '',
+        subCategory: bm.subCategory || '',
         createdAt: res.createdAt || Date.now(),
         updatedAt: res.updatedAt || Date.now(),
         collections: resColMap.get(bm.resourceId) || (bm.category && bm.category !== 'All' ? [bm.category] : []),
@@ -527,7 +740,7 @@ export const bookmarkRepository = {
 
     const validation = validateBookmark(rawBookmark);
     const bm = validation.sanitized || rawBookmark;
-    const resourceId = bm.id || generateUUID();
+    const resourceId = bm.id ? ensureUUID(bm.id) : generateUUID();
     const now = Date.now();
     const createdTimestamp = typeof bm.createdAt === 'number' ? bm.createdAt : now;
 
@@ -554,6 +767,8 @@ export const bookmarkRepository = {
         tags: Array.isArray(bm.tags) ? bm.tags : [],
         status: bm.status || 'inbox',
         isPinned: Boolean(bm.isPinned),
+        color: bm.color || '',
+        subCategory: bm.subCategory || '',
         linkedPromptIds: Array.isArray(bm.linkedPromptIds) ? bm.linkedPromptIds : [],
         linkedRepoIds: Array.isArray(bm.linkedRepoIds) ? bm.linkedRepoIds : []
       });
@@ -585,23 +800,26 @@ export const bookmarkRepository = {
    * Deletes a bookmark from Dexie.
    * @param {string} resourceId
    */
-  async delete(resourceId) {
+  async delete(resourceId, options = {}) {
     if (!isIndexedDBSupported() || !db.bookmarks) return;
+    const strId = String(resourceId);
 
     await db.transaction('rw', [db.resources, db.bookmarks, db.resourceCollections], async () => {
-      await db.resources.delete(resourceId);
-      await db.bookmarks.delete(resourceId);
-      await db.resourceCollections.where('resourceId').equals(String(resourceId)).delete();
+      await db.resources.delete(strId);
+      await db.bookmarks.delete(strId);
+      await db.resourceCollections.where('resourceId').equals(strId).delete();
     });
 
-    try {
-      await outboxService.queueMutation({
-        entity: 'bookmark',
-        entityId: resourceId,
-        operation: 'DELETE'
-      });
-    } catch (err) {
-      console.warn('Failed to queue bookmark delete mutation:', err);
+    if (!options.skipOutbox) {
+      try {
+        await outboxService.queueMutation({
+          entity: 'bookmark',
+          entityId: strId,
+          operation: 'DELETE'
+        });
+      } catch (err) {
+        console.warn('Failed to queue bookmark delete mutation:', err);
+      }
     }
   },
 
@@ -618,7 +836,7 @@ export const bookmarkRepository = {
     bookmarks.forEach(raw => {
       const validation = validateBookmark(raw);
       const bm = validation.sanitized || raw;
-      const resourceId = bm.id || generateUUID();
+      const resourceId = bm.id ? ensureUUID(bm.id) : generateUUID();
       const now = Date.now();
       const createdTimestamp = typeof bm.createdAt === 'number' ? bm.createdAt : now;
 
@@ -644,6 +862,8 @@ export const bookmarkRepository = {
         tags: Array.isArray(bm.tags) ? bm.tags : [],
         status: bm.status || 'inbox',
         isPinned: Boolean(bm.isPinned),
+        color: bm.color || '',
+        subCategory: bm.subCategory || '',
         linkedPromptIds: Array.isArray(bm.linkedPromptIds) ? bm.linkedPromptIds : [],
         linkedRepoIds: Array.isArray(bm.linkedRepoIds) ? bm.linkedRepoIds : []
       });

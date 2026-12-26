@@ -1,7 +1,5 @@
 import React, { createContext, useContext, useState, useMemo, useCallback, useEffect } from 'react';
 import { useLocalStorage, useToast } from '../hooks.js';
-import { SEED_PROMPTS } from '../data.js';
-
 import { usePrompts } from '../hooks/usePrompts.js';
 import { useCollections } from '../hooks/useCollections.js';
 import { useModels } from '../hooks/useModels.js';
@@ -12,7 +10,10 @@ import { db, isIndexedDBSupported } from '../db/index.js';
 import { 
   promptRepository, 
   repositoryRepository, 
-  bookmarkRepository 
+  bookmarkRepository,
+  collectionRepository,
+  collectionIdFromName,
+  deleteResourceById
 } from '../db/repository.js';
 import { 
   migrateLegacyDataToIndexedDB, 
@@ -21,6 +22,17 @@ import {
   MIGRATION_FLAG_KEY 
 } from '../db/migrationService.js';
 import { syncEngine } from '../services/syncEngine.js';
+import { clearGitHubToken } from '../services/githubService.js';
+import { applyOnboardingChoice } from '../services/onboardingService.js';
+import { copyLocalScopeToCurrentScope } from '../services/scopeTransfer.js';
+import { isSupabaseConfigured, getSessionUser, onAuthStateChange } from '../services/supabaseClient.js';
+import {
+  getActiveScope,
+  setActiveScope,
+  clearScopeStorage,
+  SCOPE_UPLOAD_FLAG
+} from '../utils/scope.js';
+import ScopeChoiceModal from '../components/common/ScopeChoiceModal.jsx';
 
 const AppContext = createContext(null);
 
@@ -49,7 +61,7 @@ export function AppProvider({ children }) {
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen]             = useState(false);
   const [quickSaveOpen, setQuickSaveOpen]             = useState(false);
-  const [tagManagerOpen, setTagManagerOpen]           = useState(false);
+  const [pendingAddModal, setPendingAddModal]         = useState(null); // 'repo' | 'bookmark' | null
   const [runnerPrompt, setRunnerPrompt]               = useState(null);
   const [optimizerConfig, setOptimizerConfig]         = useState(null);
   const [readmeRepo, setReadmeRepo]                   = useState(null);
@@ -57,36 +69,106 @@ export function AppProvider({ children }) {
   const [recentItems, setRecentItems]                 = useLocalStorage('pk_recent_items', []);
   const [storageDriver, setStorageDriver] = useLocalStorage(STORAGE_DRIVER_KEY, 'indexeddb');
   const [isMigrating, setIsMigrating] = useState(false);
+  const [scopeChoice, setScopeChoice] = useState(null);
 
-  // Background sync engine initialization
-  useEffect(() => {
-    syncEngine.start(30000);
-    return () => syncEngine.stop();
-  }, []);
-
-  // Background auto-migration on mount
+  // Run legacy migration, finish scope switching, then start sync.
   useEffect(() => {
     let isMounted = true;
-    async function initDbMigration() {
-      if (!isIndexedDBSupported()) return;
-      const alreadyMigrated = localStorage.getItem(MIGRATION_FLAG_KEY) === 'true';
-      if (!alreadyMigrated) {
-        setIsMigrating(true);
-        try {
-          const report = await migrateLegacyDataToIndexedDB();
-          if (isMounted && report.success) {
-            console.info('IndexedDB migration completed successfully:', report);
-          }
-        } catch (err) {
-          console.warn('Initial migration error:', err);
-        } finally {
-          if (isMounted) setIsMigrating(false);
+    async function boot() {
+      const scope = getActiveScope();
+
+      if (isIndexedDBSupported()) {
+        if (localStorage.getItem(STORAGE_DRIVER_KEY) !== 'indexeddb') {
+          localStorage.setItem(STORAGE_DRIVER_KEY, 'indexeddb');
         }
       }
+
+      if (scope === 'local' && isIndexedDBSupported()) {
+        const alreadyMigrated = localStorage.getItem(MIGRATION_FLAG_KEY) === 'true';
+        if (!alreadyMigrated) {
+          setIsMigrating(true);
+          try {
+            const report = await migrateLegacyDataToIndexedDB();
+            if (isMounted && report.success) {
+              console.info('IndexedDB migration completed successfully:', report);
+            }
+          } catch (err) {
+            console.warn('Initial migration error:', err);
+          } finally {
+            if (isMounted) setIsMigrating(false);
+          }
+        }
+      }
+
+      // Finish a pending upload of local data into this user scope.
+      if (scope !== 'local' && localStorage.getItem(SCOPE_UPLOAD_FLAG) === '1') {
+        try {
+          await copyLocalScopeToCurrentScope();
+        } catch (err) {
+          console.warn('Failed uploading local library to user scope:', err);
+        }
+        localStorage.removeItem(SCOPE_UPLOAD_FLAG);
+        if (isMounted && typeof window !== 'undefined') {
+          window.location.reload();
+          return;
+        }
+      }
+
+      // Align the local data scope with the current authenticated session.
+      if (isSupabaseConfigured()) {
+        const user = await getSessionUser();
+        if (!isMounted) return;
+        if (user) {
+          if (scope === 'local') {
+            setScopeChoice({ user });
+            return;
+          }
+          if (scope !== user.id) {
+            setActiveScope(user.id);
+            localStorage.removeItem(SCOPE_UPLOAD_FLAG);
+            window.location.reload();
+            return;
+          }
+        } else if (scope !== 'local') {
+          setActiveScope('local');
+          localStorage.removeItem(SCOPE_UPLOAD_FLAG);
+          window.location.reload();
+          return;
+        }
+      }
+
+      if (isMounted) {
+        syncEngine.start(30000);
+      }
     }
-    initDbMigration();
-    return () => { isMounted = false; };
+    boot();
+
+    const unsubAuth = onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT' && getActiveScope() !== 'local') {
+        setActiveScope('local');
+        localStorage.removeItem(SCOPE_UPLOAD_FLAG);
+        window.location.reload();
+      }
+    });
+
+    return () => {
+      isMounted = false;
+      unsubAuth();
+      syncEngine.stop();
+    };
   }, []);
+
+  const handleScopeChoice = useCallback((uploadLocal) => {
+    const userId = scopeChoice?.user?.id;
+    if (!userId) return;
+    setActiveScope(userId);
+    if (uploadLocal) {
+      localStorage.setItem(SCOPE_UPLOAD_FLAG, '1');
+    } else {
+      localStorage.removeItem(SCOPE_UPLOAD_FLAG);
+    }
+    window.location.reload();
+  }, [scopeChoice]);
 
   const toggleStorageDriver = useCallback(() => {
     setStorageDriver(prev => {
@@ -162,6 +244,7 @@ export function AppProvider({ children }) {
   const { 
     collections: categories, setCollections: setCategories,
     collectionColors: categoryColors, setCollectionColors: setCategoryColors, 
+    updateCollectionColor,
     addCollection: addCategory, renameCollection: renameCategory,
     deleteCollection: deleteCategory, reorderCollection: reorderCategory,
     assignResourceToCollection, removeResourceFromCollection,
@@ -174,13 +257,13 @@ export function AppProvider({ children }) {
   const { 
     modelColors, setModelColors, addModel, updateModelColor, 
     renameModel, deleteModel 
-  } = useModels({ toast, setPrompts, modelFilter, setModelFilter });
+  } = useModels({ toast, prompts, setPrompts, modelFilter, setModelFilter });
 
-  const handleOnboarding = useCallback((choice) => {
-    if (choice === 'demo') {
-      setPrompts(SEED_PROMPTS);
-    } else {
-      setPrompts([]);
+  const handleOnboarding = useCallback(async (choice) => {
+    try {
+      await applyOnboardingChoice(choice, setPrompts);
+    } catch (err) {
+      console.warn('Failed applying onboarding choice:', err);
     }
     setOnboardingDone(true);
   }, [setPrompts, setOnboardingDone]);
@@ -441,7 +524,20 @@ export function AppProvider({ children }) {
       }
       return updated;
     });
-  }, [setPrompts, setRepositories, setBookmarks]);
+
+    if (isIndexedDBSupported() && listName && listName !== 'All') {
+      const cid = collectionIdFromName(listName);
+      if (categories.includes(listName)) {
+        collectionRepository.save({
+          id: cid,
+          name: listName,
+          color: categoryColors[listName],
+          position: categories.indexOf(listName)
+        }).catch(console.warn);
+      }
+      ids.forEach(id => collectionRepository.link(id, cid).catch(console.warn));
+    }
+  }, [setPrompts, setRepositories, setBookmarks, categories, categoryColors]);
 
   const bulkArchive = useCallback((ids) => {
     const idSet = new Set(ids.map(String));
@@ -480,9 +576,7 @@ export function AppProvider({ children }) {
 
     if (isIndexedDBSupported()) {
       ids.forEach(id => {
-        promptRepository.delete(id).catch(console.warn);
-        repositoryRepository.delete(id).catch(console.warn);
-        bookmarkRepository.delete(id).catch(console.warn);
+        deleteResourceById(id).catch(console.warn);
       });
     }
   }, [setPrompts, setRepositories, setBookmarks]);
@@ -507,11 +601,8 @@ export function AppProvider({ children }) {
 
   const resetVault = useCallback(async () => {
     if (window.confirm("ARE YOU SURE? THIS WILL PERMANENTLY WIPE ALL PROMPTKEEPER DATA.")) {
-      Object.keys(localStorage).forEach(key => {
-        if (key.startsWith('pk_')) {
-          localStorage.removeItem(key);
-        }
-      });
+      clearGitHubToken();
+      clearScopeStorage(getActiveScope());
       if (isIndexedDBSupported()) {
         try {
           await db.delete();
@@ -557,13 +648,13 @@ export function AppProvider({ children }) {
     // hook states
     prompts, setPrompts, savePrompt, deletePrompt, toggleFav, copyPrompt, importPrompts, updatePrompt, renameTag, deleteTag,
     restorePromptVersion,
-    categories, setCategories, categoryColors, setCategoryColors, addCategory, renameCategory, deleteCategory, reorderCategory,
+    categories, setCategories, categoryColors, setCategoryColors, updateCollectionColor, addCategory, renameCategory, deleteCategory, reorderCategory,
     assignResourceToCollection, removeResourceFromCollection, collectionStats,
     modelColors, setModelColors, addModel, updateModelColor, renameModel, deleteModel,
 
     // Modal & workflow states
     quickSaveOpen, setQuickSaveOpen,
-    tagManagerOpen, setTagManagerOpen,
+    pendingAddModal, setPendingAddModal,
     runnerPrompt, setRunnerPrompt, openRunner, closeRunner,
     optimizerConfig, setOptimizerConfig, openOptimizer, closeOptimizer,
     readmeRepo, setReadmeRepo, openReadme, closeReadme,
@@ -589,7 +680,7 @@ export function AppProvider({ children }) {
     viewMode, setViewMode, activeNav, setActiveNav, theme, setTheme, toggleTheme, accent, setAccent,
     confirmConfig, requestConfirm, setConfirmConfig, copySuccess, setCopySuccess, commandPaletteOpen, setCommandPaletteOpen,
     authModalOpen, setAuthModalOpen,
-    quickSaveOpen, setQuickSaveOpen, tagManagerOpen, setTagManagerOpen,
+    quickSaveOpen, setQuickSaveOpen, pendingAddModal, setPendingAddModal,
     runnerPrompt, setRunnerPrompt, openRunner, closeRunner,
     optimizerConfig, setOptimizerConfig, openOptimizer, closeOptimizer,
     readmeRepo, setReadmeRepo, openReadme, closeReadme,
@@ -600,7 +691,7 @@ export function AppProvider({ children }) {
     storageDriver, toggleStorageDriver, isMigrating, runMigration, resetVault, activePrompt, linkedPrompt,
     filtered, hasFilters, openNew, openEdit, openStudio, prompts, setPrompts, savePrompt, deletePrompt, toggleFav,
     copyPrompt, importPrompts, updatePrompt, renameTag, deleteTag, restorePromptVersion, categories, setCategories, categoryColors,
-    setCategoryColors, addCategory, renameCategory, deleteCategory, reorderCategory, assignResourceToCollection, removeResourceFromCollection, collectionStats,
+    setCategoryColors, updateCollectionColor, addCategory, renameCategory, deleteCategory, reorderCategory, assignResourceToCollection, removeResourceFromCollection, collectionStats,
     modelColors, setModelColors, addModel, updateModelColor, renameModel, deleteModel,
     repositories, setRepositories, addRepository, updateRepository, deleteRepository,
     toggleFavoriteRepo, togglePinRepo, updateRepoStatus, refreshRepoMetadata,
@@ -610,7 +701,18 @@ export function AppProvider({ children }) {
     bookmarkStatusCounts, bookmarkCategoryCounts
   ]);
 
-  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+  return (
+    <AppContext.Provider value={value}>
+      {children}
+      {scopeChoice && (
+        <ScopeChoiceModal
+          email={scopeChoice.user?.email}
+          onUpload={() => handleScopeChoice(true)}
+          onUseCloud={() => handleScopeChoice(false)}
+        />
+      )}
+    </AppContext.Provider>
+  );
 }
 
 // eslint-disable-next-line react-refresh/only-export-components

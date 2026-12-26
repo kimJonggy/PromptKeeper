@@ -65,6 +65,14 @@ export default function BookmarkCard({
     onSelect(bm);
   };
 
+  const handleCardKeyDown = (e) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      handleCardClick();
+    }
+  };
+
   const hasNotes = Boolean(bm.personalNotes && bm.personalNotes.trim());
   const cardColor = getDeepCardColor(bm.color);
 
@@ -72,6 +80,10 @@ export default function BookmarkCard({
     return (
       <div
         className="list-row bento-card"
+        role="button"
+        tabIndex={0}
+        aria-label={`Open bookmark ${bm.title || bm.domain || ''}`}
+        onKeyDown={handleCardKeyDown}
         onClick={handleCardClick}
         style={{
           background: isSelected 
@@ -239,6 +251,10 @@ export default function BookmarkCard({
   return (
     <div
       className="bento-card prompt-card"
+      role="button"
+      tabIndex={0}
+      aria-label={`Open bookmark ${bm.title || bm.domain || ''}`}
+      onKeyDown={handleCardKeyDown}
       onClick={handleCardClick}
       style={{
         background: isSelected 

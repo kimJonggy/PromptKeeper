@@ -23,6 +23,7 @@ import {
 } from '../../services/quickSaveService.js';
 import { BENTO_CARD_COLORS } from '../../constants/repositoryConstants.js';
 import DuplicateModal from './DuplicateModal.jsx';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 export default function QuickSaveModal({ isOpen, onClose }) {
   const {
@@ -40,6 +41,7 @@ export default function QuickSaveModal({ isOpen, onClose }) {
     toast
   } = useApp();
 
+  const dialogRef = useDialogA11y(onClose, 'Quick Save', isOpen);
   const [rawText, setRawText] = useState('');
   const [selectedType, setSelectedType] = useState(null); // null means use auto-detect
   const [title, setTitle] = useState('');
@@ -363,7 +365,7 @@ export default function QuickSaveModal({ isOpen, onClose }) {
 
   return (
     <>
-      <div className="modal-overlay" onClick={onClose} style={{ zIndex: 1100, background: 'rgba(0, 0, 0, 0.78)', backdropFilter: 'blur(12px)' }}>
+      <div ref={dialogRef} className="modal-overlay" onClick={onClose} style={{ zIndex: 1100, background: 'rgba(0, 0, 0, 0.78)', backdropFilter: 'blur(12px)' }}>
         <div
           className="industrial-modal"
           onClick={e => e.stopPropagation()}

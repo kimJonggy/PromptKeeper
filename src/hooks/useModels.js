@@ -1,7 +1,9 @@
 import { useCallback } from 'react';
 import { useLocalStorage } from '../hooks.js';
+import { promptRepository } from '../db/repository.js';
+import { isIndexedDBSupported } from '../db/index.js';
 
-export function useModels({ toast, setPrompts, modelFilter, setModelFilter }) {
+export function useModels({ toast, prompts = [], setPrompts, modelFilter, setModelFilter }) {
   const [modelColors, setModelColors] = useLocalStorage('pk_model_colors', {
     'GPT-4':   '#EBA328', // Golden
     'GPT-3.5': '#EDD8DF', // Cream
@@ -22,6 +24,11 @@ export function useModels({ toast, setPrompts, modelFilter, setModelFilter }) {
     setModelColors(prev => ({ ...prev, [model]: color }));
   }, [setModelColors]);
 
+  const persistPromptUpdates = useCallback((changed) => {
+    if (!isIndexedDBSupported()) return;
+    changed.forEach(p => promptRepository.save(p).catch(console.warn));
+  }, []);
+
   const renameModel = useCallback((oldName, newName) => {
     if (!newName || modelColors[newName] || oldName === newName) return;
     setModelColors(prev => {
@@ -29,10 +36,16 @@ export function useModels({ toast, setPrompts, modelFilter, setModelFilter }) {
       delete next[oldName];
       return next;
     });
-    if (setPrompts) setPrompts(prev => prev.map(p => p.model === oldName ? { ...p, model: newName } : p));
+    const changed = (prompts || [])
+      .filter(p => p.model === oldName)
+      .map(p => ({ ...p, model: newName }));
+    if (setPrompts && changed.length > 0) {
+      setPrompts(prev => prev.map(p => p.model === oldName ? { ...p, model: newName } : p));
+      persistPromptUpdates(changed);
+    }
     if (modelFilter === oldName && setModelFilter) setModelFilter(newName);
     if (toast) toast(`Model renamed to "${newName}"`, 'violet');
-  }, [modelColors, modelFilter, setModelColors, setPrompts, setModelFilter, toast]);
+  }, [modelColors, modelFilter, setModelColors, prompts, setPrompts, setModelFilter, toast, persistPromptUpdates]);
 
   const deleteModel = useCallback((model) => {
     setModelColors(prev => {
@@ -40,10 +53,16 @@ export function useModels({ toast, setPrompts, modelFilter, setModelFilter }) {
       delete next[model];
       return next;
     });
-    if (setPrompts) setPrompts(prev => prev.map(p => p.model === model ? { ...p, model: 'Any' } : p));
+    const changed = (prompts || [])
+      .filter(p => p.model === model)
+      .map(p => ({ ...p, model: 'Any' }));
+    if (setPrompts && changed.length > 0) {
+      setPrompts(prev => prev.map(p => p.model === model ? { ...p, model: 'Any' } : p));
+      persistPromptUpdates(changed);
+    }
     if (modelFilter === model && setModelFilter) setModelFilter('All');
     if (toast) toast(`Model "${model}" removed`, 'danger');
-  }, [modelFilter, setModelColors, setPrompts, setModelFilter, toast]);
+  }, [modelFilter, setModelColors, prompts, setPrompts, setModelFilter, toast, persistPromptUpdates]);
 
   return {
     modelColors,

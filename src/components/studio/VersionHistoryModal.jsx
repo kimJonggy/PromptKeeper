@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 export default function VersionHistoryModal({
   isOpen,
@@ -8,6 +9,8 @@ export default function VersionHistoryModal({
 }) {
   const versions = prompt?.versions || [];
   const [selectedVerIndex, setSelectedVerIndex] = useState(0);
+
+  const dialogRef = useDialogA11y(onClose, 'Version History', Boolean(isOpen && prompt));
 
   if (!isOpen || !prompt) return null;
 
@@ -29,6 +32,7 @@ export default function VersionHistoryModal({
 
   return (
     <div
+      ref={dialogRef}
       className="modal-overlay"
       onClick={onClose}
       style={{
