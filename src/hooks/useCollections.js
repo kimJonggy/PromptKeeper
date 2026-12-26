@@ -10,6 +10,7 @@ import {
 } from '../db/repository.js';
 import { isIndexedDBSupported } from '../db/index.js';
 import { syncEngine } from '../services/syncEngine.js';
+import { getScopedItem, setScopedItem } from '../utils/scope.js';
 
 export function useCollections({
   toast,
@@ -49,18 +50,35 @@ export function useCollections({
     if (!isIndexedDBSupported()) return;
     try {
       const dbCols = await collectionRepository.getAll();
-      if (!Array.isArray(dbCols) || dbCols.length === 0) return;
-      const names = dbCols.map(c => c.name).filter(Boolean);
+      const names = (Array.isArray(dbCols) ? dbCols : []).map(c => c.name).filter(Boolean);
+
+      let knownNames = [];
+      try {
+        const rawKnown = getScopedItem('pk_collection_names');
+        if (rawKnown) {
+          const parsed = JSON.parse(rawKnown);
+          if (Array.isArray(parsed)) knownNames = parsed;
+        }
+      } catch {
+        knownNames = [];
+      }
+
+      const removedNames = knownNames.filter(n => !names.includes(n));
+
       setCategories(prev => {
-        const merged = ['All', ...prev.filter(c => c !== 'All')];
-        names.forEach(n => { if (!merged.includes(n)) merged.push(n); });
-        return merged;
-      });
-      setCategoryColors(prev => {
-        const next = { ...prev };
-        dbCols.forEach(c => { if (c.name && c.color) next[c.name] = c.color; });
+        const next = ['All', ...prev.filter(c => c !== 'All' && !removedNames.includes(c))];
+        names.forEach(n => { if (!next.includes(n)) next.push(n); });
         return next;
       });
+
+      setCategoryColors(prev => {
+        const next = { ...prev };
+        removedNames.forEach(n => { delete next[n]; });
+        (dbCols || []).forEach(c => { if (c.name && c.color) next[c.name] = c.color; });
+        return next;
+      });
+
+      setScopedItem('pk_collection_names', JSON.stringify(names));
     } catch (err) {
       console.warn('Failed to hydrate collections from IndexedDB:', err);
     }

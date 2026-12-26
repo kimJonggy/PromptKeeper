@@ -26,6 +26,15 @@ class SyncEngine {
         this.notifyStatus('offline');
       });
     }
+
+    // Mobile WebView / browser resume: sync immediately when app becomes visible.
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          this.syncNow().catch(console.warn);
+        }
+      });
+    }
   }
 
   /**

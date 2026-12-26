@@ -109,6 +109,24 @@ describe('useCollections unified hook', () => {
     expect(repos[0].collections).toEqual(['Design']);
   });
 
+  it('removes collection names deleted remotely while keeping local defaults', async () => {
+    localStorage.clear();
+    await db.collections.clear();
+    await db.resources.clear();
+    const { setScopedItem, getScopedItem } = await import('../src/utils/scope.js');
+    setScopedItem('pk_categories', JSON.stringify(['All', 'Coding', 'Personal', 'Work']), 'local');
+    setScopedItem('pk_collection_names', JSON.stringify(['Coding', 'Work']), 'local');
+    await collectionRepository.save({ id: collectionIdFromName('Coding'), name: 'Coding' }, { skipOutbox: true });
+
+    const { result } = renderHook(() => useCollections({}));
+    await new Promise(r => setTimeout(r, 30));
+
+    expect(result.current.collections).not.toContain('Work');
+    expect(result.current.collections).toContain('Coding');
+    expect(result.current.collections).toContain('Personal');
+    expect(JSON.parse(getScopedItem('pk_collection_names', 'local'))).toEqual(['Coding']);
+  });
+
   it('persists new collections and resource links to IndexedDB', async () => {
     await db.resources.clear();
     await db.prompts.clear();
