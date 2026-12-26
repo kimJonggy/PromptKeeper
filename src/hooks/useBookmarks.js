@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { bookmarkRepository } from '../db/repository.js';
 import { isIndexedDBSupported } from '../db/index.js';
 import { STORAGE_DRIVER_KEY } from '../db/migrationService.js';
+import { syncEngine } from '../services/syncEngine.js';
 import { validateBookmark } from '../utils/validation.js';
 import { normalizeBookmarkUrl, extractDomain } from '../services/bookmarkService.js';
 
@@ -83,29 +84,45 @@ export function useBookmarks({ toast } = {}) {
     return DEFAULT_BOOKMARKS;
   });
 
-  // Initial load from IndexedDB if active storage driver
+  const loadFromDb = useCallback(async (allowEmpty = false) => {
+    if (!isIndexedDBSupported()) return;
+    const driver = localStorage.getItem(STORAGE_DRIVER_KEY);
+    if (driver === 'localstorage') return;
+
+    try {
+      const dbBookmarks = await bookmarkRepository.getAll();
+      if (Array.isArray(dbBookmarks) && dbBookmarks.length > 0) {
+        setBookmarks(dbBookmarks);
+      } else if (allowEmpty) {
+        setBookmarks([]);
+      } else {
+        // Persist the user's current local bookmarks (or starter defaults if fresh).
+        let initial = DEFAULT_BOOKMARKS;
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) initial = parsed;
+          }
+        } catch {
+          // use defaults
+        }
+        await bookmarkRepository.bulkPut(initial.map(b => validateBookmark(b).sanitized).filter(Boolean));
+      }
+    } catch (err) {
+      console.warn('Failed to load bookmarks from IndexedDB:', err);
+    }
+  }, []);
+
+  // Initial load from IndexedDB, and refresh after a cloud pull.
   useEffect(() => {
     let isMounted = true;
-    async function loadFromDb() {
-      if (!isIndexedDBSupported()) return;
-      const driver = localStorage.getItem(STORAGE_DRIVER_KEY);
-      if (driver === 'localstorage') return;
-
-      try {
-        const dbBookmarks = await bookmarkRepository.getAll();
-        if (isMounted && Array.isArray(dbBookmarks) && dbBookmarks.length > 0) {
-          setBookmarks(dbBookmarks);
-        } else if (isMounted && dbBookmarks.length === 0) {
-          // Seed defaults into IndexedDB
-          await bookmarkRepository.bulkPut(DEFAULT_BOOKMARKS);
-        }
-      } catch (err) {
-        console.warn('Failed to load bookmarks from IndexedDB:', err);
-      }
-    }
-    loadFromDb();
-    return () => { isMounted = false; };
-  }, []);
+    loadFromDb(false);
+    const unsub = syncEngine.subscribe(state => {
+      if (isMounted && state.status === 'synced') loadFromDb(true);
+    });
+    return () => { isMounted = false; unsub(); };
+  }, [loadFromDb]);
 
   // Dual-write persistence to localStorage
   useEffect(() => {

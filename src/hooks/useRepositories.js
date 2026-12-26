@@ -4,6 +4,7 @@ import { fetchRepoMetadata, normalizeGitHubUrl, generateSmartRepoDescription } f
 import { repositoryRepository } from '../db/repository.js';
 import { isIndexedDBSupported } from '../db/index.js';
 import { STORAGE_DRIVER_KEY } from '../db/migrationService.js';
+import { syncEngine } from '../services/syncEngine.js';
 
 const STORAGE_KEY = 'pk_repositories';
 
@@ -115,27 +116,29 @@ export function useRepositories() {
     }
   }, [repositories]);
 
-  // Hydrate from IndexedDB on initial mount if driver is set to indexeddb
+  const loadFromDb = useCallback(async (allowEmpty = false) => {
+    if (!isIndexedDBSupported()) return;
+    const driver = localStorage.getItem(STORAGE_DRIVER_KEY);
+    if (driver !== 'indexeddb') return;
+    try {
+      const dbRepos = await repositoryRepository.getAll();
+      if (allowEmpty || (dbRepos && dbRepos.length > 0)) {
+        setRepositories(dbRepos);
+      }
+    } catch (err) {
+      console.warn('Failed to hydrate repositories from IndexedDB:', err);
+    }
+  }, []);
+
+  // Hydrate from IndexedDB on mount, and refresh after a cloud pull.
   useEffect(() => {
     let isMounted = true;
-    async function hydrate() {
-      if (!isIndexedDBSupported()) return;
-      const driver = localStorage.getItem(STORAGE_DRIVER_KEY);
-      if (driver === 'indexeddb') {
-        try {
-          const dbRepos = await repositoryRepository.getAll();
-          if (isMounted && dbRepos && dbRepos.length > 0) {
-            setRepositories(dbRepos);
-          }
-        } catch (err) {
-          console.warn('Failed to hydrate repositories from IndexedDB:', err);
-        }
-      }
-    }
-    hydrate();
-    return () => { isMounted = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    loadFromDb(false);
+    const unsub = syncEngine.subscribe(state => {
+      if (isMounted && state.status === 'synced') loadFromDb(true);
+    });
+    return () => { isMounted = false; unsub(); };
+  }, [loadFromDb]);
 
   // Auto-enrich repositories that have missing descriptions or need initial sync
   useEffect(() => {

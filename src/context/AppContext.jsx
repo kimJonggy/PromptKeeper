@@ -60,34 +60,35 @@ export function AppProvider({ children }) {
   const [storageDriver, setStorageDriver] = useLocalStorage(STORAGE_DRIVER_KEY, 'indexeddb');
   const [isMigrating, setIsMigrating] = useState(false);
 
-  // Background sync engine initialization
-  useEffect(() => {
-    syncEngine.start(30000);
-    return () => syncEngine.stop();
-  }, []);
-
-  // Background auto-migration on mount
+  // Run legacy migration first, then start the background sync engine.
   useEffect(() => {
     let isMounted = true;
     async function initDbMigration() {
-      if (!isIndexedDBSupported()) return;
-      const alreadyMigrated = localStorage.getItem(MIGRATION_FLAG_KEY) === 'true';
-      if (!alreadyMigrated) {
-        setIsMigrating(true);
-        try {
-          const report = await migrateLegacyDataToIndexedDB();
-          if (isMounted && report.success) {
-            console.info('IndexedDB migration completed successfully:', report);
+      if (isIndexedDBSupported()) {
+        const alreadyMigrated = localStorage.getItem(MIGRATION_FLAG_KEY) === 'true';
+        if (!alreadyMigrated) {
+          setIsMigrating(true);
+          try {
+            const report = await migrateLegacyDataToIndexedDB();
+            if (isMounted && report.success) {
+              console.info('IndexedDB migration completed successfully:', report);
+            }
+          } catch (err) {
+            console.warn('Initial migration error:', err);
+          } finally {
+            if (isMounted) setIsMigrating(false);
           }
-        } catch (err) {
-          console.warn('Initial migration error:', err);
-        } finally {
-          if (isMounted) setIsMigrating(false);
         }
+      }
+      if (isMounted) {
+        syncEngine.start(30000);
       }
     }
     initDbMigration();
-    return () => { isMounted = false; };
+    return () => {
+      isMounted = false;
+      syncEngine.stop();
+    };
   }, []);
 
   const toggleStorageDriver = useCallback(() => {

@@ -4,6 +4,7 @@ import { validatePrompt } from '../utils/validation.js';
 import { promptRepository } from '../db/repository.js';
 import { isIndexedDBSupported } from '../db/index.js';
 import { STORAGE_DRIVER_KEY } from '../db/migrationService.js';
+import { syncEngine } from '../services/syncEngine.js';
 
 export function usePrompts({ 
   toast, 
@@ -18,26 +19,29 @@ export function usePrompts({
 }) {
   const [prompts, setPrompts] = useLocalStorage('pk_prompts_v2', []);
 
-  // Hydrate from IndexedDB on initial mount if driver is set to indexeddb
+  const loadFromDb = useCallback(async (allowEmpty = false) => {
+    if (!isIndexedDBSupported()) return;
+    const driver = localStorage.getItem(STORAGE_DRIVER_KEY);
+    if (driver !== 'indexeddb') return;
+    try {
+      const dbPrompts = await promptRepository.getAll();
+      if (allowEmpty || (dbPrompts && dbPrompts.length > 0)) {
+        setPrompts(dbPrompts);
+      }
+    } catch (err) {
+      console.warn('Failed to hydrate prompts from IndexedDB:', err);
+    }
+  }, [setPrompts]);
+
+  // Hydrate from IndexedDB on mount, and refresh after a cloud pull.
   useEffect(() => {
     let isMounted = true;
-    async function hydrate() {
-      if (!isIndexedDBSupported()) return;
-      const driver = localStorage.getItem(STORAGE_DRIVER_KEY);
-      if (driver === 'indexeddb') {
-        try {
-          const dbPrompts = await promptRepository.getAll();
-          if (isMounted && dbPrompts && dbPrompts.length > 0) {
-            setPrompts(dbPrompts);
-          }
-        } catch (err) {
-          console.warn('Failed to hydrate prompts from IndexedDB:', err);
-        }
-      }
-    }
-    hydrate();
-    return () => { isMounted = false; };
-  }, [setPrompts]);
+    loadFromDb(false);
+    const unsub = syncEngine.subscribe(state => {
+      if (isMounted && state.status === 'synced') loadFromDb(true);
+    });
+    return () => { isMounted = false; unsub(); };
+  }, [loadFromDb]);
 
   const autoTag = useCallback((body, existingTags = []) => {
     const keywords = {
