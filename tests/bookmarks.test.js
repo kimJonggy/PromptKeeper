@@ -117,6 +117,31 @@ describe('Website Bookmark & Markdown Notes System', () => {
       expect(result.current.bookmarks.some(b => b.domain === 'tailwindcss.com')).toBe(true);
     });
 
+    it('does not overwrite existing localStorage bookmarks with starter defaults', async () => {
+      const { db: dexie } = await import('../src/db/index.js');
+      await dexie.resources.clear();
+      await dexie.bookmarks.clear();
+      localStorage.setItem('pk_storage_driver', 'indexeddb');
+      localStorage.setItem('pk_bookmarks', JSON.stringify([
+        {
+          id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+          url: 'https://user.example.com',
+          title: 'User Saved Bookmark',
+          domain: 'user.example.com',
+          status: 'reading',
+          createdAt: Date.now(),
+          updatedAt: Date.now()
+        }
+      ]));
+
+      renderHook(() => useBookmarks());
+      await new Promise(r => setTimeout(r, 30));
+
+      const all = await bookmarkRepository.getAll();
+      expect(all.some(b => b.title === 'User Saved Bookmark')).toBe(true);
+      expect(all.some(b => b.title === 'MDN Web Docs')).toBe(false);
+    });
+
     it('adds a new bookmark and prevents duplicates', () => {
       const { result } = renderHook(() => useBookmarks());
 

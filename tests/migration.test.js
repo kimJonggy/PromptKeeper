@@ -7,7 +7,7 @@ import {
   MIGRATION_FLAG_KEY,
   STORAGE_DRIVER_KEY
 } from '../src/db/migrationService.js';
-import { promptRepository, repositoryRepository, collectionRepository } from '../src/db/repository.js';
+import { promptRepository, repositoryRepository, bookmarkRepository, collectionRepository } from '../src/db/repository.js';
 
 describe('Phase 4: IndexedDB Persistence & Migration Service', () => {
   beforeEach(async () => {
@@ -15,6 +15,7 @@ describe('Phase 4: IndexedDB Persistence & Migration Service', () => {
     await db.resources.clear();
     await db.prompts.clear();
     await db.repositories.clear();
+    await db.bookmarks.clear();
     await db.collections.clear();
     await db.resourceCollections.clear();
     await db.promptVersions.clear();
@@ -130,6 +131,58 @@ describe('Phase 4: IndexedDB Persistence & Migration Service', () => {
     const report3 = await migrateLegacyDataToIndexedDB({ force: true });
     expect(report3.success).toBe(true);
     expect(await db.prompts.count()).toBe(2);
+  });
+
+  it('migrates legacy bookmarks with resources and collection links', async () => {
+    localStorage.setItem('pk_bookmarks', JSON.stringify([
+      {
+        id: 'legacy-bm-1',
+        url: 'https://example.com/docs',
+        title: 'Legacy Bookmark',
+        status: 'reading',
+        category: 'Tools',
+        tags: ['docs'],
+        collections: ['Tools'],
+        isFavorite: true,
+        createdAt: 1700000000000
+      }
+    ]));
+    localStorage.setItem('pk_categories', JSON.stringify(['All', 'Tools']));
+
+    const report = await migrateLegacyDataToIndexedDB();
+
+    expect(report.success).toBe(true);
+    expect(report.bookmarksCount).toBe(1);
+    const all = await bookmarkRepository.getAll();
+    expect(all).toHaveLength(1);
+    expect(all[0].title).toBe('Legacy Bookmark');
+    expect(all[0].url).toBe('https://example.com/docs');
+    expect(all[0].collections).toContain('Tools');
+    const bookmarkResources = await db.resources.where('type').equals('bookmark').toArray();
+    expect(bookmarkResources).toHaveLength(1);
+  });
+
+  it('does not delete cloud-pulled rows when migration is rerun', async () => {
+    localStorage.setItem('pk_prompts_v2', JSON.stringify([
+      { id: 'p1', title: 'Local Prompt', body: 'Local body', category: 'General' }
+    ]));
+    await migrateLegacyDataToIndexedDB();
+    await promptRepository.save({ title: 'Cloud Only Prompt', body: 'Cloud body' }, { skipOutbox: true });
+
+    const report = await migrateLegacyDataToIndexedDB({ force: true });
+
+    expect(report.success).toBe(true);
+    const all = await promptRepository.getAll();
+    expect(all.some(p => p.title === 'Local Prompt')).toBe(true);
+    expect(all.some(p => p.title === 'Cloud Only Prompt')).toBe(true);
+    expect(await db.prompts.count()).toBe(2);
+  });
+
+  it('passes database integrity verification with bookmarks', async () => {
+    await bookmarkRepository.save({ url: 'https://example.com', title: 'Example', status: 'inbox' });
+    const status = await verifyDatabaseIntegrity();
+    expect(status.ok).toBe(true);
+    expect(status.bookmarksCount).toBe(1);
   });
 
   it('passes database integrity verification', async () => {
