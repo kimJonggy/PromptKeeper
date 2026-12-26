@@ -109,12 +109,20 @@ describe('Website Bookmark & Markdown Notes System', () => {
   });
 
   describe('useBookmarks domain hook lifecycle', () => {
-    it('seeds starter bookmarks on fresh install', () => {
+    it('starts empty on fresh install', async () => {
       const { result } = renderHook(() => useBookmarks());
-      expect(result.current.bookmarks.length).toBeGreaterThanOrEqual(3);
-      expect(result.current.bookmarks.some(b => b.domain === 'developer.mozilla.org')).toBe(true);
-      expect(result.current.bookmarks.some(b => b.domain === 'tailwindcss.com')).toBe(true);
+      await new Promise(r => setTimeout(r, 20));
+      expect(result.current.bookmarks).toEqual([]);
     });
+
+    function seedBookmark(result) {
+      act(() => {
+        result.current.addBookmark({
+          url: 'https://sample.example.com',
+          title: 'Sample Bookmark'
+        });
+      });
+    }
 
     it('does not overwrite existing localStorage bookmarks with starter defaults', async () => {
       const { db: dexie } = await import('../src/db/index.js');
@@ -176,6 +184,7 @@ describe('Website Bookmark & Markdown Notes System', () => {
 
     it('updates bookmark notes, title, and status', () => {
       const { result } = renderHook(() => useBookmarks());
+      seedBookmark(result);
       const target = result.current.bookmarks[0];
 
       act(() => {
@@ -194,6 +203,7 @@ describe('Website Bookmark & Markdown Notes System', () => {
 
     it('toggles favorite and pin states', () => {
       const { result } = renderHook(() => useBookmarks());
+      seedBookmark(result);
       const target = result.current.bookmarks[0];
       const initialFav = !!target.isFavorite;
       const initialPin = !!target.isPinned;
@@ -210,6 +220,7 @@ describe('Website Bookmark & Markdown Notes System', () => {
 
     it('deletes bookmark accurately', () => {
       const { result } = renderHook(() => useBookmarks());
+      seedBookmark(result);
       const target = result.current.bookmarks[0];
 
       act(() => {

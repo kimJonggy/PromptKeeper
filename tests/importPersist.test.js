@@ -70,8 +70,16 @@ describe('Audit fix — full vault import persists locally', () => {
       runMigration: vi.fn(),
       resetVault: vi.fn(),
       accent: 'bento',
-      setAccent: vi.fn()
+      setAccent: vi.fn(),
+      requestConfirm: vi.fn(config => config.onConfirm())
     };
+
+    await repositoryModule.persistVaultImport({
+      prompts: [{ id: 'old-prompt', title: 'Old Prompt', body: 'Old body', category: 'General' }],
+      repositories: [],
+      bookmarks: []
+    });
+    await db.syncOutbox.clear();
 
     const { container } = render(React.createElement(ImportExportModal));
     fireEvent.click(screen.getByText('Import'));
@@ -87,7 +95,9 @@ describe('Audit fix — full vault import persists locally', () => {
     fireEvent.click(screen.getByRole('button', { name: /Import Data/i }));
 
     await waitFor(async () => {
-      expect(await db.prompts.count()).toBe(1);
+      const rows = await repositoryModule.promptRepository.getAll();
+      expect(rows).toHaveLength(1);
+      expect(rows[0].title).toBe('Vault Prompt');
     });
     expect(await db.repositories.count()).toBe(1);
     expect(await db.bookmarks.count()).toBe(1);

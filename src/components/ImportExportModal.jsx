@@ -16,7 +16,7 @@ import { validateVault } from '../utils/validation.js';
 import { verifyDatabaseIntegrity, exportAllData } from '../db/migrationService.js';
 import { isIndexedDBSupported } from '../db/index.js';
 import { parseNetscapeBookmarks } from '../utils/bookmarkParser.js';
-import { bookmarkRepository, persistVaultImport } from '../db/repository.js';
+import { bookmarkRepository, replaceVaultImport } from '../db/repository.js';
 
 export default function ImportExportModal() {
   const {
@@ -39,6 +39,7 @@ export default function ImportExportModal() {
     isMigrating,
     runMigration,
     resetVault,
+    requestConfirm,
     accent,
     setAccent
   } = useApp();
@@ -91,6 +92,26 @@ export default function ImportExportModal() {
     setTimeout(() => setCopied(false), 1500);
   }
 
+  async function applyFullVault(vaultResult) {
+    try {
+      const saved = await replaceVaultImport({
+        prompts: vaultResult.validPrompts,
+        repositories: Array.isArray(vaultResult.repositories) ? vaultResult.repositories : [],
+        bookmarks: Array.isArray(vaultResult.bookmarks) ? vaultResult.bookmarks : [],
+        categoryColors: vaultResult.categoryColors || categoryColors || {}
+      });
+      setPrompts(saved.prompts);
+      if (setRepositories) setRepositories(saved.repositories);
+      if (setBookmarks) setBookmarks(saved.bookmarks);
+      if (vaultResult.categories) setCategories(vaultResult.categories);
+      if (vaultResult.categoryColors) setCategoryColors(vaultResult.categoryColors);
+      if (vaultResult.modelColors) setModelColors(vaultResult.modelColors);
+      onClose();
+    } catch (e) {
+      setErr(e.message || 'Restore failed');
+    }
+  }
+
   async function doImport() {
     try {
       const parsed = JSON.parse(importText);
@@ -101,23 +122,22 @@ export default function ImportExportModal() {
       }
 
       if (!vaultResult.isFullVault) {
-        // Prompt array import
+        // Prompt array import (adds new prompts)
         onImport(vaultResult.validPrompts);
-      } else {
-        // Full vault restoration: persist to IndexedDB/outbox, then update UI state.
-        const saved = await persistVaultImport({
-          prompts: vaultResult.validPrompts,
-          repositories: Array.isArray(vaultResult.repositories) ? vaultResult.repositories : [],
-          bookmarks: Array.isArray(vaultResult.bookmarks) ? vaultResult.bookmarks : []
-        });
-        if (saved.prompts.length > 0) setPrompts(saved.prompts);
-        if (setRepositories) setRepositories(saved.repositories);
-        if (setBookmarks) setBookmarks(saved.bookmarks);
-        if (vaultResult.categories) setCategories(vaultResult.categories);
-        if (vaultResult.categoryColors) setCategoryColors(vaultResult.categoryColors);
-        if (vaultResult.modelColors) setModelColors(vaultResult.modelColors);
+        onClose();
+        return;
       }
-      onClose();
+
+      // Full vault restore replaces local data after confirmation.
+      if (requestConfirm) {
+        requestConfirm({
+          title: 'REPLACE VAULT',
+          message: 'This will replace all current local prompts, repositories, bookmarks, and collections with this backup. Continue?',
+          onConfirm: () => { applyFullVault(vaultResult); }
+        });
+      } else {
+        await applyFullVault(vaultResult);
+      }
     } catch (e) {
       setErr(e.message || 'Invalid JSON format');
     }

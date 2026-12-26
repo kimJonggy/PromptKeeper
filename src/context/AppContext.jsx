@@ -1,7 +1,5 @@
 import React, { createContext, useContext, useState, useMemo, useCallback, useEffect } from 'react';
 import { useLocalStorage, useToast } from '../hooks.js';
-import { SEED_PROMPTS } from '../data.js';
-
 import { usePrompts } from '../hooks/usePrompts.js';
 import { useCollections } from '../hooks/useCollections.js';
 import { useModels } from '../hooks/useModels.js';
@@ -25,6 +23,7 @@ import {
 } from '../db/migrationService.js';
 import { syncEngine } from '../services/syncEngine.js';
 import { clearGitHubToken } from '../services/githubService.js';
+import { applyOnboardingChoice } from '../services/onboardingService.js';
 
 const AppContext = createContext(null);
 
@@ -182,11 +181,11 @@ export function AppProvider({ children }) {
     renameModel, deleteModel 
   } = useModels({ toast, prompts, setPrompts, modelFilter, setModelFilter });
 
-  const handleOnboarding = useCallback((choice) => {
-    if (choice === 'demo') {
-      setPrompts(SEED_PROMPTS);
-    } else if (choice === 'fresh') {
-      setPrompts([]);
+  const handleOnboarding = useCallback(async (choice) => {
+    try {
+      await applyOnboardingChoice(choice, setPrompts);
+    } catch (err) {
+      console.warn('Failed applying onboarding choice:', err);
     }
     setOnboardingDone(true);
   }, [setPrompts, setOnboardingDone]);

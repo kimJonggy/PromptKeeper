@@ -8,80 +8,20 @@ import { normalizeBookmarkUrl, extractDomain } from '../services/bookmarkService
 
 const STORAGE_KEY = 'pk_bookmarks';
 
-export const DEFAULT_BOOKMARKS = [
-  {
-    id: 'b0000001-0000-4000-8000-000000000001',
-    url: 'https://developer.mozilla.org/en-US/',
-    title: 'MDN Web Docs',
-    domain: 'developer.mozilla.org',
-    description: 'The premier open resources and specifications for web developers.',
-    personalNotes: '### MDN Web Architecture\nEssential reference for CSS Grid, Flexbox, Web APIs, and JavaScript primitives.',
-    notes: '### MDN Web Architecture\nEssential reference for CSS Grid, Flexbox, Web APIs, and JavaScript primitives.',
-    category: 'Documentation',
-    tags: ['web', 'reference', 'javascript', 'css'],
-    status: 'reference',
-    isFavorite: true,
-    isPinned: true,
-    createdAt: Date.now() - 86400000 * 3,
-    updatedAt: Date.now(),
-    collections: ['Documentation'],
-    linkedPromptIds: [],
-    linkedRepoIds: []
-  },
-  {
-    id: 'b0000001-0000-4000-8000-000000000002',
-    url: 'https://tailwindcss.com/docs',
-    title: 'Tailwind CSS Documentation',
-    domain: 'tailwindcss.com',
-    description: 'Rapidly build modern websites without ever leaving your HTML.',
-    personalNotes: '### Styling Tokens\nUse utility-first tokens for typography and responsive design consistency.',
-    notes: '### Styling Tokens\nUse utility-first tokens for typography and responsive design consistency.',
-    category: 'Design & UX',
-    tags: ['css', 'tailwind', 'styling', 'frontend'],
-    status: 'tools',
-    isFavorite: false,
-    isPinned: false,
-    createdAt: Date.now() - 86400000 * 2,
-    updatedAt: Date.now(),
-    collections: ['Design & UX'],
-    linkedPromptIds: [],
-    linkedRepoIds: []
-  },
-  {
-    id: 'b0000001-0000-4000-8000-000000000003',
-    url: 'https://antigravity.google/',
-    title: 'Google Antigravity Documentation',
-    domain: 'antigravity.google',
-    description: 'The autonomous developer agent and interactive knowledge platform by Google DeepMind.',
-    personalNotes: '### Agent Architecture\n- Subagents, MCP tools, and dynamic workflows.\n- Best practices for local-first developer extensions.',
-    notes: '### Agent Architecture\n- Subagents, MCP tools, and dynamic workflows.\n- Best practices for local-first developer extensions.',
-    category: 'AI & ML',
-    tags: ['ai', 'agentic', 'deepmind', 'google'],
-    status: 'reading',
-    isFavorite: false,
-    isPinned: false,
-    createdAt: Date.now() - 86400000 * 1,
-    updatedAt: Date.now(),
-    collections: ['AI & ML'],
-    linkedPromptIds: [],
-    linkedRepoIds: ['88472910-0000-4000-8000-000000000001']
-  }
-];
-
 export function useBookmarks({ toast } = {}) {
   const [bookmarks, setBookmarks] = useState(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed)) {
           return parsed.map(b => validateBookmark(b).sanitized).filter(Boolean);
         }
       }
     } catch (e) {
       console.warn('Failed to load bookmarks from localStorage:', e);
     }
-    return DEFAULT_BOOKMARKS;
+    return [];
   });
 
   const loadFromDb = useCallback(async (allowEmpty = false) => {
@@ -96,8 +36,8 @@ export function useBookmarks({ toast } = {}) {
       } else if (allowEmpty) {
         setBookmarks([]);
       } else {
-        // Persist the user's current local bookmarks (or starter defaults if fresh).
-        let initial = DEFAULT_BOOKMARKS;
+        // Persist existing local bookmarks (if any) into IndexedDB; keep empty otherwise.
+        let initial = [];
         try {
           const raw = localStorage.getItem(STORAGE_KEY);
           if (raw) {
@@ -105,9 +45,13 @@ export function useBookmarks({ toast } = {}) {
             if (Array.isArray(parsed)) initial = parsed;
           }
         } catch {
-          // use defaults
+          // ignore malformed local storage
         }
-        await bookmarkRepository.bulkPut(initial.map(b => validateBookmark(b).sanitized).filter(Boolean));
+        if (initial.length > 0) {
+          await bookmarkRepository.bulkPut(initial.map(b => validateBookmark(b).sanitized).filter(Boolean));
+        } else {
+          setBookmarks([]);
+        }
       }
     } catch (err) {
       console.warn('Failed to load bookmarks from IndexedDB:', err);

@@ -568,6 +568,114 @@ export async function persistVaultImport({ prompts = [], repositories = [], book
 }
 
 /**
+ * Replaces local resources with a full vault backup, recreates collection
+ * links, and queues tombstones for old resources/collections removed by restore.
+ */
+export async function replaceVaultImport({
+  prompts = [],
+  repositories = [],
+  bookmarks = [],
+  categoryColors = {}
+} = {}) {
+  if (!isIndexedDBSupported()) {
+    return { prompts, repositories, bookmarks };
+  }
+
+  const oldResources = await db.resources.toArray();
+  const oldCollections = await db.collections.toArray();
+
+  await db.transaction(
+    'rw',
+    [
+      db.resources,
+      db.prompts,
+      db.repositories,
+      db.bookmarks,
+      db.collections,
+      db.resourceCollections,
+      db.promptVersions,
+      db.syncOutbox
+    ],
+    async () => {
+      await db.resources.clear();
+      await db.prompts.clear();
+      await db.repositories.clear();
+      await db.bookmarks.clear();
+      await db.collections.clear();
+      await db.resourceCollections.clear();
+      await db.promptVersions.clear();
+      await db.syncOutbox.clear();
+    }
+  );
+
+  const savedPrompts = [];
+  for (const p of prompts || []) savedPrompts.push(await promptRepository.save(p));
+  const savedRepositories = [];
+  for (const r of repositories || []) savedRepositories.push(await repositoryRepository.save(r));
+  const savedBookmarks = [];
+  for (const b of bookmarks || []) savedBookmarks.push(await bookmarkRepository.save(b));
+
+  const allItems = [...savedPrompts, ...savedRepositories, ...savedBookmarks];
+  const collectionNames = new Map();
+
+  const namesFor = (item) => {
+    const names = new Set();
+    if (Array.isArray(item.collections)) item.collections.forEach(c => { if (c && c !== 'All') names.add(c); });
+    if (item.category && item.category !== 'All') names.add(item.category);
+    if (item.subCategory) names.add(item.subCategory);
+    return Array.from(names);
+  };
+
+  allItems.forEach(item => {
+    namesFor(item).forEach(name => {
+      if (!collectionNames.has(name)) {
+        collectionNames.set(name, categoryColors[name] || '#6366f1');
+      }
+    });
+  });
+
+  let position = 0;
+  for (const [name, color] of collectionNames.entries()) {
+    await collectionRepository.save({
+      id: collectionIdFromName(name),
+      name,
+      color,
+      position: position++
+    });
+  }
+
+  for (const item of allItems) {
+    for (const name of namesFor(item)) {
+      await collectionRepository.link(item.id, collectionIdFromName(name));
+    }
+  }
+
+  const newResourceIds = new Set((await db.resources.toArray()).map(r => r.id));
+  for (const old of oldResources) {
+    if (!newResourceIds.has(old.id) && ['prompt', 'repo', 'bookmark'].includes(old.type)) {
+      await outboxService.queueMutation({
+        entity: old.type,
+        entityId: old.id,
+        operation: 'DELETE'
+      });
+    }
+  }
+
+  const newCollectionIds = new Set((await db.collections.toArray()).map(c => c.id));
+  for (const oldCol of oldCollections) {
+    if (!newCollectionIds.has(oldCol.id)) {
+      await outboxService.queueMutation({
+        entity: 'collection',
+        entityId: oldCol.id,
+        operation: 'DELETE'
+      });
+    }
+  }
+
+  return { prompts: savedPrompts, repositories: savedRepositories, bookmarks: savedBookmarks };
+}
+
+/**
  * BookmarkRepository: Handles IndexedDB CRUD operations for website bookmarks & notes.
  */
 export const bookmarkRepository = {

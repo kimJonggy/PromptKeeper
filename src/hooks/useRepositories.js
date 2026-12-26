@@ -8,91 +8,6 @@ import { syncEngine } from '../services/syncEngine.js';
 
 const STORAGE_KEY = 'pk_repositories';
 
-// High-quality starter repositories for clean first-load experience
-const DEFAULT_REPOSITORIES = [
-  {
-    id: '88472910-0000-4000-8000-000000000001',
-    githubId: 88472910,
-    owner: 'adnan911',
-    name: 'promptKeeper',
-    fullName: 'adnan911/promptKeeper',
-    canonicalUrl: 'https://github.com/adnan911/promptKeeper',
-    description: 'Unified local-first developer knowledge workspace for GitHub repositories and AI prompts.',
-    primaryLanguage: 'JavaScript',
-    topics: ['react', 'vite', 'developer-tools', 'local-first', 'ai-prompts'],
-    stars: 128,
-    forks: 24,
-    openIssues: 3,
-    license: 'MIT',
-    defaultBranch: 'main',
-    latestRelease: 'v2.0.0',
-    pushedAt: new Date().toISOString(),
-    createdAt: '2024-01-10T10:00:00Z',
-    savedAt: Date.now() - 86400000 * 3,
-    lastSyncedAt: Date.now() - 3600000,
-    status: 'using',
-    personalNotes: '### Core Architecture Notes\n- Hybrid local-first data model with Dexie & IndexedDB.\n- Preserves Capacitor mobile shell.\n- Repository Hub and Prompt Studio as first-class citizens.',
-    tags: ['core', 'local-first', 'workspace'],
-    isFavorite: true,
-    isPinned: true,
-    collections: ['Active Projects']
-  },
-  {
-    id: '10270250-0000-4000-8000-000000000002',
-    githubId: 10270250,
-    owner: 'facebook',
-    name: 'react',
-    fullName: 'facebook/react',
-    canonicalUrl: 'https://github.com/facebook/react',
-    description: 'The library for web and native user interfaces.',
-    primaryLanguage: 'JavaScript',
-    topics: ['declarative', 'frontend', 'javascript', 'library', 'react', 'ui'],
-    stars: 231000,
-    forks: 46200,
-    openIssues: 1180,
-    license: 'MIT',
-    defaultBranch: 'main',
-    latestRelease: 'v19.0.0',
-    pushedAt: new Date().toISOString(),
-    createdAt: '2013-05-24T16:15:54Z',
-    savedAt: Date.now() - 86400000 * 7,
-    lastSyncedAt: Date.now() - 7200000,
-    status: 'researching',
-    personalNotes: 'Investigating React 19 compiler patterns and action hooks for PromptKeeper 2.0 component lifecycle.',
-    tags: ['ui', 'frontend', 'framework'],
-    isFavorite: true,
-    isPinned: false,
-    collections: ['Frontend Stack']
-  },
-  {
-    id: '58822363-0000-4000-8000-000000000003',
-    githubId: 588223637,
-    owner: 'shadcn-ui',
-    name: 'ui',
-    fullName: 'shadcn-ui/ui',
-    canonicalUrl: 'https://github.com/shadcn-ui/ui',
-    description: 'A set of beautifully-designed, accessible components and a code distribution platform. Works with your favorite frameworks.',
-    primaryLanguage: 'TypeScript',
-    topics: ['radix-ui', 'react', 'tailwindcss', 'ui-components'],
-    stars: 82000,
-    forks: 6800,
-    openIssues: 210,
-    license: 'MIT',
-    defaultBranch: 'main',
-    latestRelease: 'v0.9.0',
-    pushedAt: new Date().toISOString(),
-    createdAt: '2023-01-12T15:20:00Z',
-    savedAt: Date.now() - 86400000 * 2,
-    lastSyncedAt: Date.now() - 14400000,
-    status: 'to_explore',
-    personalNotes: 'Reference for component styling tokens and high-density developer toolbar geometry.',
-    tags: ['design-system', 'ui', 'components'],
-    isFavorite: false,
-    isPinned: false,
-    collections: ['Design System']
-  }
-];
-
 export function useRepositories() {
   const [repositories, setRepositories] = useState(() => {
     try {
@@ -104,7 +19,7 @@ export function useRepositories() {
     } catch (err) {
       console.warn('Failed to parse stored repositories from localStorage:', err);
     }
-    return DEFAULT_REPOSITORIES;
+    return [];
   });
 
   // Sync to localStorage

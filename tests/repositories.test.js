@@ -9,10 +9,30 @@ describe('useRepositories domain hook', () => {
     vi.restoreAllMocks();
   });
 
-  it('loads default seed repositories when localStorage is empty', () => {
+  const SAMPLE_REPO = {
+    id: '99999999-9999-4999-8999-999999999999',
+    fullName: 'sample/repo',
+    owner: 'sample',
+    name: 'repo',
+    canonicalUrl: 'https://github.com/sample/repo',
+    description: 'Sample repo',
+    stars: 10,
+    forks: 1,
+    openIssues: 0,
+    status: 'inbox',
+    tags: [],
+    isFavorite: false,
+    isPinned: false,
+    savedAt: 1700000000000,
+    lastSyncedAt: 1700000001000
+  };
+  function seedRepoStorage() {
+    localStorage.setItem('pk_repositories', JSON.stringify([SAMPLE_REPO]));
+  }
+
+  it('starts empty when localStorage is empty', () => {
     const { result } = renderHook(() => useRepositories());
-    expect(result.current.repositories.length).toBeGreaterThan(0);
-    expect(result.current.repositories.some(r => r.fullName === 'adnan911/promptKeeper')).toBe(true);
+    expect(result.current.repositories).toEqual([]);
   });
 
   it('adds a new repository and prevents duplicates', () => {
@@ -53,6 +73,7 @@ describe('useRepositories domain hook', () => {
   });
 
   it('updates repository fields and lifecycle status', () => {
+    seedRepoStorage();
     const { result } = renderHook(() => useRepositories());
     const target = result.current.repositories[0];
 
@@ -70,6 +91,7 @@ describe('useRepositories domain hook', () => {
   });
 
   it('toggles favorite and pinned status', () => {
+    seedRepoStorage();
     const { result } = renderHook(() => useRepositories());
     const target = result.current.repositories[0];
     const initialFav = target.isFavorite;
@@ -83,6 +105,7 @@ describe('useRepositories domain hook', () => {
   });
 
   it('deletes a repository', () => {
+    seedRepoStorage();
     const { result } = renderHook(() => useRepositories());
     const target = result.current.repositories[0];
 
@@ -94,6 +117,7 @@ describe('useRepositories domain hook', () => {
   });
 
   it('refreshRepoMetadata updates upstream stats while preserving user notes and status', async () => {
+    seedRepoStorage();
     const { result } = renderHook(() => useRepositories());
     const target = result.current.repositories[0];
 
