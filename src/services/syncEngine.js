@@ -411,7 +411,7 @@ class SyncEngine {
     if (item.operation === 'DELETE') {
       const { error } = await supabase
         .from('resource_collections')
-        .delete()
+        .update({ is_deleted: true })
         .match({ resource_id: rid, collection_id: String(collectionId), user_id: user.id });
       if (error) throw error;
       return;
@@ -420,7 +420,8 @@ class SyncEngine {
     const { error } = await supabase.from('resource_collections').upsert({
       resource_id: rid,
       collection_id: String(collectionId),
-      user_id: user.id
+      user_id: user.id,
+      is_deleted: false
     });
     if (error) throw error;
   }
@@ -709,10 +710,8 @@ class SyncEngine {
       .eq('user_id', user.id);
     if (colErr) throw colErr;
 
-    const remoteCollectionIds = new Set();
     for (const c of cols || []) {
       if (pendingCollectionIds.has(c.id)) continue;
-      remoteCollectionIds.add(c.id);
       if (c.is_deleted) {
         await db.collections.delete(c.id);
         await db.resourceCollections.where('collectionId').equals(c.id).delete();
@@ -730,36 +729,22 @@ class SyncEngine {
       });
     }
 
-    const localCols = await db.collections.toArray();
-    for (const lc of localCols) {
-      if (!remoteCollectionIds.has(lc.id) && !pendingCollectionIds.has(lc.id)) {
-        await db.collections.delete(lc.id);
-        await db.resourceCollections.where('collectionId').equals(lc.id).delete();
-      }
-    }
-
     const { data: links, error: linkErr } = await supabase
       .from('resource_collections')
-      .select('resource_id, collection_id')
+      .select('resource_id, collection_id, is_deleted')
       .eq('user_id', user.id);
     if (linkErr) throw linkErr;
 
-    const remoteKeys = new Set((links || []).map(l => `${l.resource_id}::${l.collection_id}`));
-
     for (const l of links || []) {
       if (pendingResourceIds.has(l.resource_id) || pendingCollectionIds.has(l.collection_id)) continue;
-      await db.resourceCollections.put({
-        resourceId: l.resource_id,
-        collectionId: l.collection_id,
-        addedAt: Date.now()
-      });
-    }
-
-    const localLinks = await db.resourceCollections.toArray();
-    for (const ll of localLinks) {
-      const key = `${ll.resourceId}::${ll.collectionId}`;
-      if (!remoteKeys.has(key) && !pendingResourceIds.has(ll.resourceId) && !pendingCollectionIds.has(ll.collectionId)) {
-        await db.resourceCollections.delete([ll.resourceId, ll.collectionId]);
+      if (l.is_deleted) {
+        await db.resourceCollections.delete([l.resource_id, l.collection_id]);
+      } else {
+        await db.resourceCollections.put({
+          resourceId: l.resource_id,
+          collectionId: l.collection_id,
+          addedAt: Date.now()
+        });
       }
     }
   }

@@ -41,8 +41,9 @@ CREATE POLICY "Users can delete their own bookmarks" ON public.bookmarks
 ALTER TABLE public.prompts ADD COLUMN IF NOT EXISTS is_pinned BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE public.prompts ADD COLUMN IF NOT EXISTS status TEXT;
 
--- 4. Collection tombstones
+-- 4. Collection and link tombstones
 ALTER TABLE public.collections ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE public.resource_collections ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- 5. Server-side updated_at (fixes device clock skew and stale timestamps)
 CREATE OR REPLACE FUNCTION public.set_updated_at()

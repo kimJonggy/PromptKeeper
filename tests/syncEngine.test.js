@@ -343,7 +343,13 @@ describe('Audit fixes — Task 1: outbox, lock, status, user scoping', () => {
 
     await collectionRepository.unlink(prompt.id, col.id);
     await syncEngine.syncNow();
-    expect(fake.tables.resource_collections).toHaveLength(0);
+    expect(fake.tables.resource_collections).toHaveLength(1);
+    expect(fake.tables.resource_collections[0].is_deleted).toBe(true);
+
+    // Simulate another device that still has the link; pull tombstone removes it.
+    await db.resourceCollections.put({ resourceId: prompt.id, collectionId: col.id, addedAt: Date.now() });
+    await syncEngine.syncNow();
+    expect(await db.resourceCollections.count()).toBe(0);
   });
 
   it('stores the pull cursor separate from the shared legacy key', async () => {
