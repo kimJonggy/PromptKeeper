@@ -1,5 +1,6 @@
 import { db, isIndexedDBSupported } from './index.js';
 import { generateUUID } from '../utils/uuid.js';
+import { getCachedUserId } from '../services/supabaseClient.js';
 
 /**
  * OutboxService: Durable, local-first mutation queue for offline sync.
@@ -36,36 +37,32 @@ export const outboxService = {
         return null;
       }
 
-      // 2. If previously INSERT and now UPDATE: update payload but keep operation as INSERT
-      if (existing.operation === 'INSERT' && operation === 'UPDATE') {
-        await db.syncOutbox.update(existing.opId, {
-          payload: { ...existing.payload, ...payload },
-          clientTimestamp: now,
-          status: 'pending'
-        });
-        return existing.opId;
+      // 2. Compact the two operations into one and reset retry state.
+      let nextOperation = existing.operation;
+      let nextPayload = existing.payload;
+
+      if (operation === 'DELETE') {
+        nextOperation = 'DELETE';
+        nextPayload = null;
+      } else if (existing.operation === 'DELETE') {
+        nextOperation = operation;
+        nextPayload = payload;
+      } else {
+        nextOperation = operation === 'INSERT' ? 'INSERT' : existing.operation;
+        nextPayload = { ...(existing.payload || {}), ...(payload || {}) };
       }
 
-      // 3. If previously UPDATE and now UPDATE: merge payloads
-      if (existing.operation === 'UPDATE' && operation === 'UPDATE') {
-        await db.syncOutbox.update(existing.opId, {
-          payload: { ...existing.payload, ...payload },
-          clientTimestamp: now,
-          status: 'pending'
-        });
-        return existing.opId;
-      }
-
-      // 4. If previously UPDATE and now DELETE: change operation to DELETE
-      if (existing.operation === 'UPDATE' && operation === 'DELETE') {
-        await db.syncOutbox.update(existing.opId, {
-          operation: 'DELETE',
-          payload: null,
-          clientTimestamp: now,
-          status: 'pending'
-        });
-        return existing.opId;
-      }
+      await db.syncOutbox.update(existing.opId, {
+        operation: nextOperation,
+        payload: nextPayload,
+        clientTimestamp: now,
+        status: 'pending',
+        retryCount: 0,
+        lastError: null,
+        processingStartedAt: null,
+        userId: existing.userId || getCachedUserId() || null
+      });
+      return existing.opId;
     }
 
     // New operation record
@@ -79,7 +76,8 @@ export const outboxService = {
       clientTimestamp: now,
       retryCount: 0,
       lastError: null,
-      status: 'pending'
+      status: 'pending',
+      userId: getCachedUserId() || null
     });
 
     return opId;

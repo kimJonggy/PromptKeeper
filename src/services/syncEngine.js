@@ -95,37 +95,51 @@ class SyncEngine {
       return { pushed: 0, pulled: 0 };
     }
 
-    const user = await getCurrentUser();
-    if (!user) {
-      this.notifyStatus('idle');
-      return { pushed: 0, pulled: 0 };
-    }
-
+    // Lock before any await so two sync triggers cannot overlap.
     this.isSyncing = true;
-    this.notifyStatus('syncing');
 
     let pushed = 0;
     let pulled = 0;
 
     try {
-      // 1. Push Phase: Process pending mutations in outbox
-      const pushedResult = await this.pushOutboxMutations(user);
-      pushed = pushedResult.count;
-      const pushedIds = pushedResult.pushedIds;
+      const user = await getCurrentUser();
+      if (!user) {
+        this.notifyStatus('idle');
+        return { pushed: 0, pulled: 0 };
+      }
 
-      // 2. Pull Phase: Fetch remote changes since last pull (skipping our own freshly pushed items)
-      pulled = await this.pullRemoteChanges(user, pushedIds);
+      this.notifyStatus('syncing');
 
-      this.lastSyncedAt = Date.now();
-      this.retryDelay = 1000; // Reset backoff on success
-      this.notifyStatus('synced');
-      return { pushed, pulled };
-    } catch (err) {
-      console.warn('Sync cycle encounter:', err);
-      this.notifyStatus('error');
-      // Exponential backoff
-      this.retryDelay = Math.min(this.retryDelay * 2, this.maxRetryDelay);
-      return { pushed, pulled, error: err.message || String(err) };
+      try {
+        // 1. Push Phase: Process pending mutations in outbox
+        const pushedResult = await this.pushOutboxMutations(user);
+        pushed = pushedResult.count;
+        const pushedIds = pushedResult.pushedIds;
+
+        // 2. Pull Phase: Fetch remote changes since last pull (skipping our own freshly pushed items)
+        pulled = await this.pullRemoteChanges(user, pushedIds);
+
+        this.lastSyncedAt = Date.now();
+        this.retryDelay = 1000; // Reset backoff on success
+
+        if (pushedResult.failed > 0) {
+          this.notifyStatus('error');
+          return {
+            pushed,
+            pulled,
+            error: `${pushedResult.failed} change${pushedResult.failed === 1 ? '' : 's'} failed to upload`
+          };
+        }
+
+        this.notifyStatus('synced');
+        return { pushed, pulled };
+      } catch (err) {
+        console.warn('Sync cycle encounter:', err);
+        this.notifyStatus('error');
+        // Exponential backoff
+        this.retryDelay = Math.min(this.retryDelay * 2, this.maxRetryDelay);
+        return { pushed, pulled, error: err.message || String(err) };
+      }
     } finally {
       this.isSyncing = false;
     }
@@ -139,11 +153,12 @@ class SyncEngine {
   async pushOutboxMutations(user) {
     const pending = await outboxService.getPendingMutations();
     let count = 0;
+    let failed = 0;
     const pushedIds = new Set();
 
     for (const item of pending) {
-      // If an item has failed repeatedly (> 5 times), skip it to prevent blocking the queue
-      if ((item.retryCount || 0) > 5) {
+      // Never push one account's pending edit into another account.
+      if (item.userId && item.userId !== user.id) {
         continue;
       }
 
@@ -260,12 +275,13 @@ class SyncEngine {
         if (item.entityId) pushedIds.add(ensureUUID(item.entityId));
         count++;
       } catch (err) {
+        failed++;
         await outboxService.markMutationFailed(item.opId, err.message || String(err));
         console.warn(`Failed syncing mutation ${item.opId}:`, err);
       }
     }
 
-    return { count, pushedIds };
+    return { count, pushedIds, failed };
   }
 
   /**
@@ -277,19 +293,20 @@ class SyncEngine {
    * @returns {Promise<number>} count of pulled items
    */
   async pullRemoteChanges(user, pushedIds = new Set()) {
-    const lastPulled = localStorage.getItem(LAST_PULLED_KEY) || '1970-01-01T00:00:00Z';
-    const nowIso = new Date().toISOString();
+    const lastPulledKey = `${LAST_PULLED_KEY}:${user.id}`;
+    const lastPulled = localStorage.getItem(lastPulledKey) || '1970-01-01T00:00:00Z';
+    let cursor = lastPulled;
 
-    // Query resources updated since last pull
+    // Query resources updated since last pull, oldest first so failures do not skip rows.
     const { data: remoteResources, error } = await supabase
       .from('resources')
-      .select('id, type, title, fav, is_deleted, updated_at')
+      .select('id, type, title, fav, is_deleted, created_at, updated_at')
       .eq('user_id', user.id)
-      .gt('updated_at', lastPulled);
+      .gt('updated_at', lastPulled)
+      .order('updated_at', { ascending: true });
 
     if (error) throw error;
     if (!remoteResources || remoteResources.length === 0) {
-      localStorage.setItem(LAST_PULLED_KEY, nowIso);
       return 0;
     }
 
@@ -300,7 +317,10 @@ class SyncEngine {
 
     for (const r of remoteResources) {
       // Skip re-downloading items that this client just pushed in this exact sync cycle
-      if (pushedIds.has(r.id)) continue;
+      if (pushedIds.has(r.id)) {
+        cursor = r.updated_at;
+        continue;
+      }
 
       const hasConflict = pendingEntityIds.has(r.id);
 
@@ -379,9 +399,11 @@ class SyncEngine {
           pulledCount++;
         }
       }
+
+      cursor = r.updated_at;
     }
 
-    localStorage.setItem(LAST_PULLED_KEY, nowIso);
+    localStorage.setItem(lastPulledKey, cursor);
     return pulledCount;
   }
 }
