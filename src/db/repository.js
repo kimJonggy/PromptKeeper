@@ -74,6 +74,8 @@ export const promptRepository = {
         variableConfig: p.variableConfig || null,
         linkedPromptId: p.linkedPromptId || null,
         linkedRepoIds: p.linkedRepoIds || [],
+        isPinned: Boolean(p.isPinned),
+        status: p.status || null,
         collections: resColMap.get(p.resourceId) || (p.category && p.category !== 'All' ? [p.category] : []),
         versions: promptVersions,
         currentVersion: p.currentVersion || 1
@@ -128,7 +130,9 @@ export const promptRepository = {
           variableConfig: sanitized.variableConfig || null,
           linkedPromptId: sanitized.linkedPromptId || null,
           linkedRepoIds: sanitized.linkedRepoIds || [],
-          history: sanitized.history || []
+          history: sanitized.history || [],
+          isPinned: Boolean(sanitized.isPinned),
+          status: sanitized.status || null
         });
 
         // If version snapshot history was passed, persist new ones
@@ -175,7 +179,7 @@ export const promptRepository = {
    * Deletes a prompt and its related metadata from Dexie.
    * @param {string} id
    */
-  async delete(id) {
+  async delete(id, options = {}) {
     if (!isIndexedDBSupported()) return;
     const strId = String(id);
 
@@ -196,15 +200,17 @@ export const promptRepository = {
       }
     );
 
-    // Queue delete mutation
-    try {
-      await outboxService.queueMutation({
-        entity: 'prompt',
-        entityId: strId,
-        operation: 'DELETE'
-      });
-    } catch (err) {
-      console.warn('Failed to queue prompt delete mutation:', err);
+    // Queue delete mutation (skipped when applying a remote tombstone)
+    if (!options.skipOutbox) {
+      try {
+        await outboxService.queueMutation({
+          entity: 'prompt',
+          entityId: strId,
+          operation: 'DELETE'
+        });
+      } catch (err) {
+        console.warn('Failed to queue prompt delete mutation:', err);
+      }
     }
   }
 };
@@ -320,6 +326,7 @@ export const repositoryRepository = {
     const compositeRepo = {
       ...repo,
       id: resourceId,
+      savedAt: savedTimestamp,
       updatedAt: now
     };
 
@@ -343,7 +350,7 @@ export const repositoryRepository = {
    * Deletes a repository from Dexie.
    * @param {string} id
    */
-  async delete(id) {
+  async delete(id, options = {}) {
     if (!isIndexedDBSupported()) return;
     const strId = String(id);
 
@@ -353,17 +360,23 @@ export const repositoryRepository = {
       await db.resourceCollections.where('resourceId').equals(strId).delete();
     });
 
-    try {
-      await outboxService.queueMutation({
-        entity: 'repo',
-        entityId: strId,
-        operation: 'DELETE'
-      });
-    } catch (err) {
-      console.warn('Failed to queue repo delete mutation:', err);
+    if (!options.skipOutbox) {
+      try {
+        await outboxService.queueMutation({
+          entity: 'repo',
+          entityId: strId,
+          operation: 'DELETE'
+        });
+      } catch (err) {
+        console.warn('Failed to queue repo delete mutation:', err);
+      }
     }
   }
 };
+
+export function collectionIdFromName(name) {
+  return `col-${String(name || '').toLowerCase().replace(/[^a-z0-9]/g, '-')}`;
+}
 
 /**
  * CollectionRepository: Handles collection entities and resource links in Dexie
@@ -385,7 +398,7 @@ export const collectionRepository = {
    */
   async save(col, options = {}) {
     if (!isIndexedDBSupported()) return col;
-    const id = col.id || `col-${col.name.toLowerCase().replace(/[^a-z0-9]/g, '-')}`;
+    const id = col.id || collectionIdFromName(col.name);
     const now = Date.now();
     await db.collections.put({
       id,
@@ -418,21 +431,23 @@ export const collectionRepository = {
    * Deletes a collection and unlinks resources.
    * @param {string} id
    */
-  async delete(id) {
+  async delete(id, options = {}) {
     if (!isIndexedDBSupported()) return;
     await db.transaction('rw', [db.collections, db.resourceCollections], async () => {
       await db.collections.delete(id);
       await db.resourceCollections.where('collectionId').equals(id).delete();
     });
 
-    try {
-      await outboxService.queueMutation({
-        entity: 'collection',
-        entityId: id,
-        operation: 'DELETE'
-      });
-    } catch (err) {
-      console.warn('Failed to queue collection delete mutation:', err);
+    if (!options.skipOutbox) {
+      try {
+        await outboxService.queueMutation({
+          entity: 'collection',
+          entityId: id,
+          operation: 'DELETE'
+        });
+      } catch (err) {
+        console.warn('Failed to queue collection delete mutation:', err);
+      }
     }
   },
 
@@ -443,11 +458,23 @@ export const collectionRepository = {
    */
   async link(resourceId, collectionId) {
     if (!isIndexedDBSupported()) return;
+    const rid = String(resourceId);
+    const cid = String(collectionId);
     await db.resourceCollections.put({
-      resourceId: String(resourceId),
-      collectionId: String(collectionId),
+      resourceId: rid,
+      collectionId: cid,
       addedAt: Date.now()
     });
+    try {
+      await outboxService.queueMutation({
+        entity: 'link',
+        entityId: `${rid}::${cid}`,
+        operation: 'INSERT',
+        payload: { resourceId: rid, collectionId: cid }
+      });
+    } catch (err) {
+      console.warn('Failed to queue collection link mutation:', err);
+    }
   },
 
   /**
@@ -457,10 +484,22 @@ export const collectionRepository = {
    */
   async unlink(resourceId, collectionId) {
     if (!isIndexedDBSupported()) return;
+    const rid = String(resourceId);
+    const cid = String(collectionId);
     await db.resourceCollections
       .where('[resourceId+collectionId]')
-      .equals([String(resourceId), String(collectionId)])
+      .equals([rid, cid])
       .delete();
+    try {
+      await outboxService.queueMutation({
+        entity: 'link',
+        entityId: `${rid}::${cid}`,
+        operation: 'DELETE',
+        payload: { resourceId: rid, collectionId: cid }
+      });
+    } catch (err) {
+      console.warn('Failed to queue collection unlink mutation:', err);
+    }
   }
 };
 
@@ -527,7 +566,7 @@ export const bookmarkRepository = {
 
     const validation = validateBookmark(rawBookmark);
     const bm = validation.sanitized || rawBookmark;
-    const resourceId = bm.id || generateUUID();
+    const resourceId = bm.id ? ensureUUID(bm.id) : generateUUID();
     const now = Date.now();
     const createdTimestamp = typeof bm.createdAt === 'number' ? bm.createdAt : now;
 
@@ -585,23 +624,26 @@ export const bookmarkRepository = {
    * Deletes a bookmark from Dexie.
    * @param {string} resourceId
    */
-  async delete(resourceId) {
+  async delete(resourceId, options = {}) {
     if (!isIndexedDBSupported() || !db.bookmarks) return;
+    const strId = String(resourceId);
 
     await db.transaction('rw', [db.resources, db.bookmarks, db.resourceCollections], async () => {
-      await db.resources.delete(resourceId);
-      await db.bookmarks.delete(resourceId);
-      await db.resourceCollections.where('resourceId').equals(String(resourceId)).delete();
+      await db.resources.delete(strId);
+      await db.bookmarks.delete(strId);
+      await db.resourceCollections.where('resourceId').equals(strId).delete();
     });
 
-    try {
-      await outboxService.queueMutation({
-        entity: 'bookmark',
-        entityId: resourceId,
-        operation: 'DELETE'
-      });
-    } catch (err) {
-      console.warn('Failed to queue bookmark delete mutation:', err);
+    if (!options.skipOutbox) {
+      try {
+        await outboxService.queueMutation({
+          entity: 'bookmark',
+          entityId: strId,
+          operation: 'DELETE'
+        });
+      } catch (err) {
+        console.warn('Failed to queue bookmark delete mutation:', err);
+      }
     }
   },
 
@@ -618,7 +660,7 @@ export const bookmarkRepository = {
     bookmarks.forEach(raw => {
       const validation = validateBookmark(raw);
       const bm = validation.sanitized || raw;
-      const resourceId = bm.id || generateUUID();
+      const resourceId = bm.id ? ensureUUID(bm.id) : generateUUID();
       const now = Date.now();
       const createdTimestamp = typeof bm.createdAt === 'number' ? bm.createdAt : now;
 

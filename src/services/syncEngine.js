@@ -1,7 +1,8 @@
 import { supabase, isSupabaseConfigured, getCurrentUser } from './supabaseClient.js';
 import { outboxService } from '../db/outboxService.js';
-import { promptRepository, repositoryRepository } from '../db/repository.js';
-import { generateUUID, isValidUUID, ensureUUID } from '../utils/uuid.js';
+import { promptRepository, repositoryRepository, bookmarkRepository } from '../db/repository.js';
+import { db } from '../db/index.js';
+import { generateUUID, ensureUUID } from '../utils/uuid.js';
 
 export const LAST_PULLED_KEY = 'pk_last_pulled_at';
 
@@ -148,7 +149,7 @@ class SyncEngine {
   /**
    * Pushes queued mutations from local outbox to Supabase.
    * @param {Object} user
-   * @returns {Promise<{ count: number, pushedIds: Set<string> }>}
+   * @returns {Promise<{ count: number, failed: number, pushedIds: Set<string> }>}
    */
   async pushOutboxMutations(user) {
     const pending = await outboxService.getPendingMutations();
@@ -166,113 +167,24 @@ class SyncEngine {
 
       try {
         if (item.entity === 'prompt') {
-          const resourceId = ensureUUID(item.entityId);
-          if (item.operation === 'DELETE') {
-            await supabase.from('resources').delete().match({ id: resourceId, user_id: user.id });
-          } else if (item.payload) {
-            const p = item.payload;
-            const updatedIso = new Date(p.updatedAt || Date.now()).toISOString();
-            
-            // Upsert resource base
-            const { error: resErr } = await supabase.from('resources').upsert({
-              id: resourceId,
-              user_id: user.id,
-              type: 'prompt',
-              title: p.title || 'Untitled Prompt',
-              fav: Boolean(p.fav),
-              is_deleted: false,
-              sync_status: 'synced',
-              updated_at: updatedIso
-            });
-            if (resErr) throw resErr;
-
-            const linkedPromptId = p.linkedPromptId
-              ? (isValidUUID(p.linkedPromptId) ? p.linkedPromptId : ensureUUID(p.linkedPromptId))
-              : null;
-
-            // Upsert prompt details
-            const { error: promptErr } = await supabase.from('prompts').upsert({
-              resource_id: resourceId,
-              user_id: user.id,
-              legacy_id: p.legacyId ? String(p.legacyId) : (p.id ? String(p.id) : String(resourceId)),
-              category: p.category || 'General',
-              model: p.model || 'Universal',
-              tags: Array.isArray(p.tags) ? p.tags : [],
-              uses: Number(p.uses) || 0,
-              current_version: p.currentVersion || 1,
-              body: p.body || '',
-              notes: p.notes || '',
-              thumbnail: p.thumbnail || null,
-              images: Array.isArray(p.images) ? p.images : [],
-              linked_prompt_id: linkedPromptId,
-              linked_repo_ids: Array.isArray(p.linkedRepoIds) ? p.linkedRepoIds : []
-            });
-            if (promptErr) throw promptErr;
-          }
+          await this.pushPromptMutation(item, user);
+          pushedIds.add(ensureUUID(item.entityId));
         } else if (item.entity === 'repo') {
-          const resourceId = ensureUUID(item.entityId);
-          if (item.operation === 'DELETE') {
-            await supabase.from('resources').delete().match({ id: resourceId, user_id: user.id });
-          } else if (item.payload) {
-            const r = item.payload;
-            const updatedIso = new Date(r.lastSyncedAt || Date.now()).toISOString();
-
-            const { error: resErr } = await supabase.from('resources').upsert({
-              id: resourceId,
-              user_id: user.id,
-              type: 'repo',
-              title: r.fullName || r.name || 'Untitled Repository',
-              fav: Boolean(r.isFavorite),
-              is_deleted: false,
-              sync_status: 'synced',
-              updated_at: updatedIso
-            });
-            if (resErr) throw resErr;
-
-            const { error: repoErr } = await supabase.from('repositories').upsert({
-              resource_id: resourceId,
-              user_id: user.id,
-              github_id: r.githubId || null,
-              owner: r.owner || '',
-              name: r.name || '',
-              full_name: r.fullName || '',
-              canonical_url: r.canonicalUrl || '',
-              description: r.description || '',
-              primary_language: r.primaryLanguage || 'Unknown',
-              topics: Array.isArray(r.topics) ? r.topics : [],
-              stars: Number(r.stars) || 0,
-              forks: Number(r.forks) || 0,
-              open_issues: Number(r.openIssues) || 0,
-              license: r.license || null,
-              status: r.status || 'inbox',
-              personal_notes: r.personalNotes || '',
-              tags: Array.isArray(r.tags) ? r.tags : [],
-              is_pinned: Boolean(r.isPinned),
-              default_branch: r.defaultBranch || 'main'
-            });
-            if (repoErr) throw repoErr;
-          }
+          await this.pushRepoMutation(item, user);
+          pushedIds.add(ensureUUID(item.entityId));
+        } else if (item.entity === 'bookmark') {
+          await this.pushBookmarkMutation(item, user);
+          pushedIds.add(ensureUUID(item.entityId));
         } else if (item.entity === 'collection') {
-          if (item.operation === 'DELETE') {
-            await supabase.from('collections').delete().match({ id: item.entityId, user_id: user.id });
-          } else if (item.payload) {
-            const c = item.payload;
-            const { error: colErr } = await supabase.from('collections').upsert({
-              id: item.entityId,
-              user_id: user.id,
-              name: c.name,
-              color: c.color || '#6366f1',
-              icon: c.icon || 'folder',
-              position: typeof c.position === 'number' ? c.position : 0
-            });
-            if (colErr) throw colErr;
-          }
+          await this.pushCollectionMutation(item, user);
+          pushedIds.add(item.entityId);
+        } else if (item.entity === 'link') {
+          await this.pushLinkMutation(item, user);
+        } else {
+          throw new Error(`Unknown outbox entity: ${item.entity}`);
         }
 
-        // Successfully pushed (or completed local entities like bookmarks)
         await outboxService.markMutationCompleted(item.opId);
-        pushedIds.add(item.entityId);
-        if (item.entityId) pushedIds.add(ensureUUID(item.entityId));
         count++;
       } catch (err) {
         failed++;
@@ -284,10 +196,239 @@ class SyncEngine {
     return { count, pushedIds, failed };
   }
 
+  async pushPromptMutation(item, user) {
+    const resourceId = ensureUUID(item.entityId);
+
+    if (item.operation === 'DELETE') {
+      const { error } = await supabase
+        .from('resources')
+        .update({ is_deleted: true })
+        .match({ id: resourceId, user_id: user.id });
+      if (error) throw error;
+      return;
+    }
+
+    const p = item.payload;
+    if (!p) return;
+
+    const updatedIso = new Date(Number(p.updatedAt) || Date.now()).toISOString();
+    const createdIso = new Date(Number(p.created) || Date.now()).toISOString();
+
+    const { error: resErr } = await supabase.from('resources').upsert({
+      id: resourceId,
+      user_id: user.id,
+      type: 'prompt',
+      title: p.title || 'Untitled Prompt',
+      fav: Boolean(p.fav),
+      is_deleted: false,
+      sync_status: 'synced',
+      created_at: createdIso,
+      updated_at: updatedIso
+    });
+    if (resErr) throw resErr;
+
+    const linkedPromptId = p.linkedPromptId ? ensureUUID(p.linkedPromptId) : null;
+
+    const { error: promptErr } = await supabase.from('prompts').upsert({
+      resource_id: resourceId,
+      user_id: user.id,
+      legacy_id: p.legacyId ? String(p.legacyId) : (p.id ? String(p.id) : String(resourceId)),
+      category: p.category || 'General',
+      model: p.model || 'Universal',
+      tags: Array.isArray(p.tags) ? p.tags : [],
+      uses: Number(p.uses) || 0,
+      current_version: p.currentVersion || 1,
+      body: p.body || '',
+      notes: p.notes || '',
+      thumbnail: p.thumbnail || null,
+      images: Array.isArray(p.images) ? p.images : [],
+      presets: Array.isArray(p.presets) ? p.presets : [],
+      variable_config: p.variableConfig ?? null,
+      linked_prompt_id: linkedPromptId,
+      linked_repo_ids: Array.isArray(p.linkedRepoIds) ? p.linkedRepoIds : [],
+      history: Array.isArray(p.history) ? p.history : [],
+      is_pinned: Boolean(p.isPinned),
+      status: p.status || null
+    });
+    if (promptErr) throw promptErr;
+
+    const localVersions = await db.promptVersions.where('promptId').equals(resourceId).toArray();
+    if (localVersions.length > 0) {
+      const { error: verErr } = await supabase.from('prompt_versions').upsert(
+        localVersions.map(v => ({
+          id: ensureUUID(v.id),
+          prompt_id: resourceId,
+          user_id: user.id,
+          version_number: v.versionNumber || 1,
+          title: v.title || p.title || 'Untitled Prompt',
+          body: v.body || '',
+          notes: v.notes || '',
+          commit_message: v.commitMessage || v.notes || '',
+          created_at: new Date(v.createdAt || Date.now()).toISOString()
+        }))
+      );
+      if (verErr) throw verErr;
+    }
+  }
+
+  async pushRepoMutation(item, user) {
+    const resourceId = ensureUUID(item.entityId);
+
+    if (item.operation === 'DELETE') {
+      const { error } = await supabase
+        .from('resources')
+        .update({ is_deleted: true })
+        .match({ id: resourceId, user_id: user.id });
+      if (error) throw error;
+      return;
+    }
+
+    const r = item.payload;
+    if (!r) return;
+
+    const updatedIso = new Date(Number(r.updatedAt) || Date.now()).toISOString();
+    const createdIso = new Date(Number(r.savedAt) || Date.now()).toISOString();
+
+    const { error: resErr } = await supabase.from('resources').upsert({
+      id: resourceId,
+      user_id: user.id,
+      type: 'repo',
+      title: r.fullName || r.name || 'Untitled Repository',
+      fav: Boolean(r.isFavorite),
+      is_deleted: false,
+      sync_status: 'synced',
+      created_at: createdIso,
+      updated_at: updatedIso
+    });
+    if (resErr) throw resErr;
+
+    const { error: repoErr } = await supabase.from('repositories').upsert({
+      resource_id: resourceId,
+      user_id: user.id,
+      github_id: r.githubId || null,
+      owner: r.owner || '',
+      name: r.name || '',
+      full_name: r.fullName || '',
+      canonical_url: r.canonicalUrl || '',
+      description: r.description || '',
+      primary_language: r.primaryLanguage || 'Unknown',
+      topics: Array.isArray(r.topics) ? r.topics : [],
+      stars: Number(r.stars) || 0,
+      forks: Number(r.forks) || 0,
+      open_issues: Number(r.openIssues) || 0,
+      license: r.license || null,
+      pushed_at: r.pushedAt || null,
+      last_synced_at: r.lastSyncedAt ? new Date(Number(r.lastSyncedAt)).toISOString() : null,
+      status: r.status || 'inbox',
+      personal_notes: r.personalNotes || '',
+      tags: Array.isArray(r.tags) ? r.tags : [],
+      is_pinned: Boolean(r.isPinned),
+      default_branch: r.defaultBranch || 'main'
+    });
+    if (repoErr) throw repoErr;
+  }
+
+  async pushBookmarkMutation(item, user) {
+    const resourceId = ensureUUID(item.entityId);
+
+    if (item.operation === 'DELETE') {
+      const { error } = await supabase
+        .from('resources')
+        .update({ is_deleted: true })
+        .match({ id: resourceId, user_id: user.id });
+      if (error) throw error;
+      return;
+    }
+
+    const b = item.payload;
+    if (!b) return;
+
+    const updatedIso = new Date(Number(b.updatedAt) || Date.now()).toISOString();
+    const createdIso = new Date(Number(b.createdAt) || Date.now()).toISOString();
+
+    const { error: resErr } = await supabase.from('resources').upsert({
+      id: resourceId,
+      user_id: user.id,
+      type: 'bookmark',
+      title: b.title || b.url || 'Untitled Bookmark',
+      fav: Boolean(b.isFavorite),
+      is_deleted: false,
+      sync_status: 'synced',
+      created_at: createdIso,
+      updated_at: updatedIso
+    });
+    if (resErr) throw resErr;
+
+    const { error: bmErr } = await supabase.from('bookmarks').upsert({
+      resource_id: resourceId,
+      user_id: user.id,
+      url: b.url || '',
+      title: b.title || '',
+      domain: b.domain || '',
+      description: b.description || '',
+      personal_notes: b.personalNotes || b.notes || '',
+      category: b.category || 'General',
+      tags: Array.isArray(b.tags) ? b.tags : [],
+      status: b.status || 'inbox',
+      is_pinned: Boolean(b.isPinned),
+      linked_prompt_ids: Array.isArray(b.linkedPromptIds) ? b.linkedPromptIds : [],
+      linked_repo_ids: Array.isArray(b.linkedRepoIds) ? b.linkedRepoIds : []
+    });
+    if (bmErr) throw bmErr;
+  }
+
+  async pushCollectionMutation(item, user) {
+    if (item.operation === 'DELETE') {
+      const { error } = await supabase
+        .from('collections')
+        .update({ is_deleted: true })
+        .match({ id: item.entityId, user_id: user.id });
+      if (error) throw error;
+      return;
+    }
+
+    const c = item.payload;
+    if (!c) return;
+
+    const { error: colErr } = await supabase.from('collections').upsert({
+      id: item.entityId,
+      user_id: user.id,
+      name: c.name || item.entityId,
+      color: c.color || '#6366f1',
+      icon: c.icon || 'folder',
+      position: typeof c.position === 'number' ? c.position : 0,
+      is_deleted: false,
+      updated_at: new Date(Number(c.updatedAt) || Date.now()).toISOString()
+    });
+    if (colErr) throw colErr;
+  }
+
+  async pushLinkMutation(item, user) {
+    const { resourceId, collectionId } = item.payload || {};
+    if (!resourceId || !collectionId) return;
+    const rid = ensureUUID(resourceId);
+
+    if (item.operation === 'DELETE') {
+      const { error } = await supabase
+        .from('resource_collections')
+        .delete()
+        .match({ resource_id: rid, collection_id: String(collectionId), user_id: user.id });
+      if (error) throw error;
+      return;
+    }
+
+    const { error } = await supabase.from('resource_collections').upsert({
+      resource_id: rid,
+      collection_id: String(collectionId),
+      user_id: user.id
+    });
+    if (error) throw error;
+  }
+
   /**
    * Pulls recent changes from Supabase down to local IndexedDB.
-   * Handles non-destructive branch conflict resolution.
-   * 
+   * Handles non-destructive conflict resolution and tombstones.
+   *
    * @param {Object} user
    * @param {Set<string>} [pushedIds=new Set()] Entity IDs pushed in current cycle
    * @returns {Promise<number>} count of pulled items
@@ -296,8 +437,9 @@ class SyncEngine {
     const lastPulledKey = `${LAST_PULLED_KEY}:${user.id}`;
     const lastPulled = localStorage.getItem(lastPulledKey) || '1970-01-01T00:00:00Z';
     let cursor = lastPulled;
+    let pulledCount = 0;
 
-    // Query resources updated since last pull, oldest first so failures do not skip rows.
+    // Oldest first so a failed row can stop the cursor safely.
     const { data: remoteResources, error } = await supabase
       .from('resources')
       .select('id, type, title, fav, is_deleted, created_at, updated_at')
@@ -306,17 +448,13 @@ class SyncEngine {
       .order('updated_at', { ascending: true });
 
     if (error) throw error;
-    if (!remoteResources || remoteResources.length === 0) {
-      return 0;
-    }
 
     const pendingMutations = await outboxService.getPendingMutations();
     const pendingEntityIds = new Set(pendingMutations.map(m => m.entityId));
 
-    let pulledCount = 0;
+    let pullError = null;
 
-    for (const r of remoteResources) {
-      // Skip re-downloading items that this client just pushed in this exact sync cycle
+    for (const r of remoteResources || []) {
       if (pushedIds.has(r.id)) {
         cursor = r.updated_at;
         continue;
@@ -324,18 +462,31 @@ class SyncEngine {
 
       const hasConflict = pendingEntityIds.has(r.id);
 
-      if (r.type === 'prompt') {
-        const { data: pData } = await supabase
-          .from('prompts')
-          .select('*')
-          .eq('resource_id', r.id)
-          .single();
+      try {
+        if (r.is_deleted) {
+          if (!hasConflict) {
+            if (r.type === 'prompt') await promptRepository.delete(r.id, { skipOutbox: true });
+            else if (r.type === 'repo') await repositoryRepository.delete(r.id, { skipOutbox: true });
+            else if (r.type === 'bookmark') await bookmarkRepository.delete(r.id, { skipOutbox: true });
+            pulledCount++;
+          }
+          cursor = r.updated_at;
+          continue;
+        }
 
-        if (pData) {
+        if (r.type === 'prompt') {
+          const { data: pData, error: pErr } = await supabase
+            .from('prompts')
+            .select('*')
+            .eq('resource_id', r.id)
+            .maybeSingle();
+          if (pErr) throw pErr;
+          if (!pData) {
+            cursor = r.updated_at;
+            continue;
+          }
+
           if (hasConflict) {
-            // Non-destructive conflict handling:
-            // Local has pending unpushed edits AND remote has changed.
-            // Branch remote version into a conflict snapshot copy so user loses nothing.
             await promptRepository.save({
               id: generateUUID(),
               title: `${r.title} (Cloud Sync Conflict)`,
@@ -344,10 +495,15 @@ class SyncEngine {
               model: pData.model,
               tags: [...(pData.tags || []), 'sync-conflict'],
               fav: false,
-              notes: `Auto-preserved conflicting version downloaded at ${new Date().toLocaleString()}.\n\nOriginal notes:\n${pData.notes || ''}`
+              notes: `Auto-preserved conflicting version downloaded at ${new Date().toLocaleString()}.\n\nOriginal notes:\n${pData.notes || ''}`,
+              presets: pData.presets || [],
+              variableConfig: pData.variable_config || null,
+              history: pData.history || [],
+              isPinned: Boolean(pData.is_pinned),
+              status: pData.status || null
             }, { skipOutbox: true });
+            pulledCount++;
           } else {
-            // Apply remote update locally without re-queueing to outbox
             await promptRepository.save({
               id: r.id,
               legacyId: pData.legacy_id,
@@ -361,52 +517,252 @@ class SyncEngine {
               notes: pData.notes || '',
               thumbnail: pData.thumbnail,
               images: pData.images || [],
+              presets: pData.presets || [],
+              variableConfig: pData.variable_config || null,
               linkedPromptId: pData.linked_prompt_id,
-              linkedRepoIds: pData.linked_repo_ids || []
+              linkedRepoIds: pData.linked_repo_ids || [],
+              history: pData.history || [],
+              currentVersion: pData.current_version || 1,
+              isPinned: Boolean(pData.is_pinned),
+              status: pData.status || null,
+              created: r.created_at ? new Date(r.created_at).getTime() : undefined
             }, { skipOutbox: true });
+
+            const { data: vData, error: vErr } = await supabase
+              .from('prompt_versions')
+              .select('*')
+              .eq('prompt_id', r.id);
+            if (vErr) throw vErr;
+            if (Array.isArray(vData) && vData.length > 0) {
+              await db.promptVersions.bulkPut(vData.map(v => ({
+                id: ensureUUID(v.id),
+                promptId: r.id,
+                versionNumber: v.version_number || 1,
+                title: v.title || r.title || '',
+                body: v.body || '',
+                notes: v.notes || '',
+                createdAt: v.created_at ? new Date(v.created_at).getTime() : Date.now(),
+                commitMessage: v.commit_message || ''
+              })));
+            }
+            pulledCount++;
           }
-          pulledCount++;
-        }
-      } else if (r.type === 'repo') {
-        const { data: repoData } = await supabase
-          .from('repositories')
-          .select('*')
-          .eq('resource_id', r.id)
-          .single();
+          cursor = r.updated_at;
+        } else if (r.type === 'repo') {
+          const { data: repoData, error: repoErr } = await supabase
+            .from('repositories')
+            .select('*')
+            .eq('resource_id', r.id)
+            .maybeSingle();
+          if (repoErr) throw repoErr;
+          if (!repoData) {
+            cursor = r.updated_at;
+            continue;
+          }
 
-        if (repoData && !hasConflict) {
-          await repositoryRepository.save({
-            id: r.id,
-            githubId: repoData.github_id,
-            owner: repoData.owner,
-            name: repoData.name,
-            fullName: repoData.full_name,
-            canonicalUrl: repoData.canonical_url,
-            description: repoData.description,
-            primaryLanguage: repoData.primary_language,
-            topics: repoData.topics || [],
-            stars: repoData.stars || 0,
-            forks: repoData.forks || 0,
-            openIssues: repoData.open_issues || 0,
-            license: repoData.license,
-            status: repoData.status,
-            personalNotes: repoData.personal_notes,
-            tags: repoData.tags || [],
-            isFavorite: r.fav,
-            isPinned: repoData.is_pinned,
-            defaultBranch: repoData.default_branch
-          }, { skipOutbox: true });
-          pulledCount++;
+          if (hasConflict) {
+            await repositoryRepository.save({
+              id: generateUUID(),
+              githubId: repoData.github_id,
+              owner: repoData.owner,
+              name: repoData.name,
+              fullName: `${repoData.full_name || r.title} (Cloud Sync Conflict)`,
+              canonicalUrl: repoData.canonical_url,
+              description: repoData.description,
+              primaryLanguage: repoData.primary_language,
+              topics: repoData.topics || [],
+              stars: repoData.stars || 0,
+              forks: repoData.forks || 0,
+              openIssues: repoData.open_issues || 0,
+              license: repoData.license,
+              pushedAt: repoData.pushed_at,
+              savedAt: Date.now(),
+              lastSyncedAt: Date.now(),
+              status: repoData.status,
+              personalNotes: `Auto-preserved conflicting version downloaded at ${new Date().toLocaleString()}.\n\nOriginal notes:\n${repoData.personal_notes || ''}`,
+              tags: [...(repoData.tags || []), 'sync-conflict'],
+              isFavorite: Boolean(r.fav),
+              isPinned: Boolean(repoData.is_pinned),
+              defaultBranch: repoData.default_branch
+            }, { skipOutbox: true });
+            pulledCount++;
+          } else {
+            await repositoryRepository.save({
+              id: r.id,
+              githubId: repoData.github_id,
+              owner: repoData.owner,
+              name: repoData.name,
+              fullName: repoData.full_name,
+              canonicalUrl: repoData.canonical_url,
+              description: repoData.description,
+              primaryLanguage: repoData.primary_language,
+              topics: repoData.topics || [],
+              stars: repoData.stars || 0,
+              forks: repoData.forks || 0,
+              openIssues: repoData.open_issues || 0,
+              license: repoData.license,
+              pushedAt: repoData.pushed_at,
+              savedAt: r.created_at ? new Date(r.created_at).getTime() : undefined,
+              lastSyncedAt: repoData.last_synced_at ? new Date(repoData.last_synced_at).getTime() : undefined,
+              status: repoData.status,
+              personalNotes: repoData.personal_notes,
+              tags: repoData.tags || [],
+              isFavorite: Boolean(r.fav),
+              isPinned: Boolean(repoData.is_pinned),
+              defaultBranch: repoData.default_branch
+            }, { skipOutbox: true });
+            pulledCount++;
+          }
+          cursor = r.updated_at;
+        } else if (r.type === 'bookmark') {
+          const { data: bData, error: bErr } = await supabase
+            .from('bookmarks')
+            .select('*')
+            .eq('resource_id', r.id)
+            .maybeSingle();
+          if (bErr) throw bErr;
+          if (!bData) {
+            cursor = r.updated_at;
+            continue;
+          }
+
+          if (hasConflict) {
+            await bookmarkRepository.save({
+              id: generateUUID(),
+              url: bData.url,
+              title: `${r.title || bData.title} (Cloud Sync Conflict)`,
+              domain: bData.domain,
+              description: bData.description,
+              personalNotes: `Auto-preserved conflicting version downloaded at ${new Date().toLocaleString()}.\n\nOriginal notes:\n${bData.personal_notes || ''}`,
+              category: bData.category,
+              tags: [...(bData.tags || []), 'sync-conflict'],
+              status: bData.status,
+              isPinned: Boolean(bData.is_pinned),
+              isFavorite: false,
+              createdAt: Date.now(),
+              updatedAt: Date.now(),
+              linkedPromptIds: bData.linked_prompt_ids || [],
+              linkedRepoIds: bData.linked_repo_ids || []
+            }, { skipOutbox: true });
+            pulledCount++;
+          } else {
+            await bookmarkRepository.save({
+              id: r.id,
+              url: bData.url,
+              title: r.title || bData.title,
+              domain: bData.domain,
+              description: bData.description || '',
+              personalNotes: bData.personal_notes || '',
+              category: bData.category || 'General',
+              tags: bData.tags || [],
+              status: bData.status || 'inbox',
+              isPinned: Boolean(bData.is_pinned),
+              isFavorite: Boolean(r.fav),
+              createdAt: r.created_at ? new Date(r.created_at).getTime() : undefined,
+              updatedAt: r.updated_at ? new Date(r.updated_at).getTime() : Date.now(),
+              linkedPromptIds: bData.linked_prompt_ids || [],
+              linkedRepoIds: bData.linked_repo_ids || []
+            }, { skipOutbox: true });
+            pulledCount++;
+          }
+          cursor = r.updated_at;
+        } else {
+          cursor = r.updated_at;
         }
+      } catch (err) {
+        console.warn(`Failed pulling resource ${r.id}:`, err);
+        pullError = err;
+        break;
       }
-
-      cursor = r.updated_at;
     }
 
-    localStorage.setItem(lastPulledKey, cursor);
+    if (cursor !== lastPulled) {
+      localStorage.setItem(lastPulledKey, cursor);
+    }
+
+    await this.pullCollectionsAndLinks(user, pendingMutations);
+
+    if (pullError) throw pullError;
     return pulledCount;
+  }
+
+  /**
+   * Collections and links are small, so pull the full set each cycle.
+   * Local rows with pending outbox edits are kept until their push succeeds.
+   */
+  async pullCollectionsAndLinks(user, pendingMutations) {
+    const pendingCollectionIds = new Set();
+    const pendingResourceIds = new Set();
+
+    for (const m of pendingMutations) {
+      if (m.entity === 'collection') pendingCollectionIds.add(m.entityId);
+      else if (m.entity === 'prompt' || m.entity === 'repo' || m.entity === 'bookmark') pendingResourceIds.add(m.entityId);
+      else if (m.entity === 'link') {
+        if (m.payload?.resourceId) pendingResourceIds.add(m.payload.resourceId);
+        if (m.payload?.collectionId) pendingCollectionIds.add(m.payload.collectionId);
+      }
+    }
+
+    const { data: cols, error: colErr } = await supabase
+      .from('collections')
+      .select('*')
+      .eq('user_id', user.id);
+    if (colErr) throw colErr;
+
+    const remoteCollectionIds = new Set();
+    for (const c of cols || []) {
+      if (pendingCollectionIds.has(c.id)) continue;
+      remoteCollectionIds.add(c.id);
+      if (c.is_deleted) {
+        await db.collections.delete(c.id);
+        await db.resourceCollections.where('collectionId').equals(c.id).delete();
+        continue;
+      }
+      const existing = await db.collections.get(c.id);
+      await db.collections.put({
+        id: c.id,
+        name: c.name,
+        color: c.color || '#6366f1',
+        icon: c.icon || 'folder',
+        position: typeof c.position === 'number' ? c.position : 0,
+        createdAt: existing?.createdAt || Date.now(),
+        updatedAt: c.updated_at ? new Date(c.updated_at).getTime() : Date.now()
+      });
+    }
+
+    const localCols = await db.collections.toArray();
+    for (const lc of localCols) {
+      if (!remoteCollectionIds.has(lc.id) && !pendingCollectionIds.has(lc.id)) {
+        await db.collections.delete(lc.id);
+        await db.resourceCollections.where('collectionId').equals(lc.id).delete();
+      }
+    }
+
+    const { data: links, error: linkErr } = await supabase
+      .from('resource_collections')
+      .select('resource_id, collection_id')
+      .eq('user_id', user.id);
+    if (linkErr) throw linkErr;
+
+    const remoteKeys = new Set((links || []).map(l => `${l.resource_id}::${l.collection_id}`));
+
+    for (const l of links || []) {
+      if (pendingResourceIds.has(l.resource_id) || pendingCollectionIds.has(l.collection_id)) continue;
+      await db.resourceCollections.put({
+        resourceId: l.resource_id,
+        collectionId: l.collection_id,
+        addedAt: Date.now()
+      });
+    }
+
+    const localLinks = await db.resourceCollections.toArray();
+    for (const ll of localLinks) {
+      const key = `${ll.resourceId}::${ll.collectionId}`;
+      if (!remoteKeys.has(key) && !pendingResourceIds.has(ll.resourceId) && !pendingCollectionIds.has(ll.collectionId)) {
+        await db.resourceCollections.delete([ll.resourceId, ll.collectionId]);
+      }
+    }
   }
 }
 
 export const syncEngine = new SyncEngine();
-

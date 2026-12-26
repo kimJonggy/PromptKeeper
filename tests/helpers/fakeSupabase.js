@@ -10,6 +10,7 @@ export function createFakeSupabase() {
     failures: [],
     now: () => new Date().toISOString(),
     delayMs: 0,
+    useServerClock: true,
   };
 
   function ensure(name) {
@@ -108,7 +109,7 @@ export function createFakeSupabase() {
         for (const raw of list) {
           const row = { ...raw };
           if (this.tableName === 'resources' || this.tableName === 'collections') {
-            row.updated_at = state.now();
+            if (state.useServerClock) row.updated_at = state.now();
             if (this.tableName === 'resources' && !row.created_at) row.created_at = state.now();
           }
           const idx = findIndex(this.tableName, row);
@@ -122,7 +123,7 @@ export function createFakeSupabase() {
       if (action === 'update') {
         for (const row of this._filtered(rows)) {
           Object.assign(row, this.updateData);
-          if (this.tableName === 'resources' || this.tableName === 'collections') {
+          if ((this.tableName === 'resources' || this.tableName === 'collections') && state.useServerClock) {
             row.updated_at = state.now();
           }
         }
@@ -155,6 +156,7 @@ export function createFakeSupabase() {
       state.failures = [];
       state.user = { id: 'user-1' };
       state.delayMs = 0;
+      state.useServerClock = true;
       state.now = () => new Date().toISOString();
     },
     failWith(fn) { state.failures.push(fn); },

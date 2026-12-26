@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { db } from '../src/db/index.js';
 import { outboxService } from '../src/db/outboxService.js';
-import { promptRepository } from '../src/db/repository.js';
+import { promptRepository, repositoryRepository, bookmarkRepository } from '../src/db/repository.js';
 import { createFakeSupabase } from './helpers/fakeSupabase.js';
 
 const fakeRef = vi.hoisted(() => ({ current: null }));
@@ -113,6 +113,209 @@ describe('Audit fixes — Task 1: outbox, lock, status, user scoping', () => {
 
     expect(result.error).toBeTruthy();
     expect(syncEngine.getState().status).toBe('error');
+  });
+
+  it('pushes and pulls prompt extras, pin/status, createdAt, and version history', async () => {
+    const created = 1700000000000;
+    const saved = await promptRepository.save({
+      title: 'Rich Prompt',
+      body: 'Body {{x}}',
+      category: 'General',
+      model: 'Claude',
+      tags: ['a'],
+      created,
+      presets: [{ name: 'Preset 1' }],
+      variableConfig: { types: { x: 'text' }, options: {} },
+      history: [1, 2],
+      isPinned: true,
+      status: 'archived',
+      versions: [{ version: 1, title: 'Old Title', body: 'Old body', note: 'v1', timestamp: 1700000000000 }]
+    });
+
+    await syncEngine.syncNow();
+
+    const cloudPrompt = (fake.tables.prompts || []).find(p => p.resource_id === saved.id);
+    expect(cloudPrompt.presets).toEqual([{ name: 'Preset 1' }]);
+    expect(cloudPrompt.variable_config).toEqual({ types: { x: 'text' }, options: {} });
+    expect(cloudPrompt.history).toEqual([1, 2]);
+    expect(cloudPrompt.is_pinned).toBe(true);
+    expect(cloudPrompt.status).toBe('archived');
+    expect(fake.tables.prompt_versions).toHaveLength(1);
+    const cloudRes = fake.tables.resources.find(r => r.id === saved.id);
+    expect(cloudRes.created_at).toBe(new Date(created).toISOString());
+
+    const remoteId = '55555555-5555-4555-8555-555555555555';
+    await clearDb();
+    localStorage.clear();
+    localStorage.setItem(`${LAST_PULLED_KEY}:user-1`, '2026-01-01T00:00:00.000Z');
+    fake.tables.resources = [{
+      id: remoteId, user_id: 'user-1', type: 'prompt', title: 'Pulled Rich', fav: true,
+      is_deleted: false, created_at: '2025-12-31T00:00:00.000Z', updated_at: '2026-01-02T00:00:00.000Z'
+    }];
+    fake.tables.prompts = [{
+      resource_id: remoteId, user_id: 'user-1', legacy_id: 'legacy-1', category: 'General',
+      model: 'Claude', tags: ['a'], uses: 2, current_version: 2, body: 'Pulled body', notes: 'n',
+      thumbnail: null, images: [], presets: [{ name: 'P' }],
+      variable_config: { types: { x: 'url' }, options: {} }, linked_prompt_id: null,
+      linked_repo_ids: [], history: [1, 2], is_pinned: true, status: 'archived'
+    }];
+    fake.tables.prompt_versions = [{
+      id: '66666666-6666-4666-8666-666666666666', prompt_id: remoteId, user_id: 'user-1',
+      version_number: 1, title: 'Old', body: 'Old body', notes: '', commit_message: 'v1',
+      created_at: '2025-12-30T00:00:00.000Z'
+    }];
+
+    await syncEngine.syncNow();
+
+    const local = (await promptRepository.getAll())[0];
+    expect(local.title).toBe('Pulled Rich');
+    expect(local.presets).toEqual([{ name: 'P' }]);
+    expect(local.variableConfig).toEqual({ types: { x: 'url' }, options: {} });
+    expect(local.history).toEqual([1, 2]);
+    expect(local.isPinned).toBe(true);
+    expect(local.status).toBe('archived');
+    expect(local.created).toBe(Date.parse('2025-12-31T00:00:00.000Z'));
+    expect(local.versions).toHaveLength(1);
+    expect(local.versions[0].title).toBe('Old');
+  });
+
+  it('pushes and pulls bookmarks with their full fields', async () => {
+    const saved = await bookmarkRepository.save({
+      url: 'https://example.com/docs',
+      title: 'Example Docs',
+      description: 'Desc',
+      personalNotes: 'My note',
+      domain: 'example.com',
+      category: 'Tools',
+      tags: ['docs'],
+      status: 'reading',
+      isPinned: true,
+      isFavorite: true,
+      createdAt: 1700000000000
+    });
+
+    await syncEngine.syncNow();
+
+    const cloudRes = fake.tables.resources.find(r => r.id === saved.id);
+    expect(cloudRes?.type).toBe('bookmark');
+    const cloudBm = (fake.tables.bookmarks || []).find(b => b.resource_id === saved.id);
+    expect(cloudBm?.url).toBe('https://example.com/docs');
+    expect(cloudBm?.personal_notes).toBe('My note');
+
+    await clearDb();
+    localStorage.clear();
+    await syncEngine.syncNow();
+
+    const local = (await bookmarkRepository.getAll())[0];
+    expect(local.url).toBe('https://example.com/docs');
+    expect(local.title).toBe('Example Docs');
+    expect(local.personalNotes).toBe('My note');
+    expect(local.status).toBe('reading');
+    expect(local.isPinned).toBe(true);
+    expect(local.isFavorite).toBe(true);
+  });
+
+  it('soft-deletes on push and removes local rows when the cloud tombstone is pulled', async () => {
+    const saved = await promptRepository.save({ title: 'Delete me', body: 'x' });
+    await syncEngine.syncNow();
+
+    await promptRepository.delete(saved.id);
+    await syncEngine.syncNow();
+
+    const cloudRes = fake.tables.resources.find(r => r.id === saved.id);
+    expect(cloudRes).toBeDefined();
+    expect(cloudRes.is_deleted).toBe(true);
+
+    await clearDb();
+    await promptRepository.save({ id: saved.id, title: 'Still local', body: 'x' }, { skipOutbox: true });
+    localStorage.setItem(`${LAST_PULLED_KEY}:user-1`, '2020-01-01T00:00:00.000Z');
+
+    await syncEngine.syncNow();
+
+    expect(await promptRepository.getAll()).toHaveLength(0);
+  });
+
+  it('keeps the outbox item when a delete request fails', async () => {
+    const saved = await promptRepository.save({ title: 'Delete fail', body: 'x' });
+    await syncEngine.syncNow();
+    await promptRepository.delete(saved.id);
+    fake.failWith(({ table, action }) => table === 'resources' && action === 'update');
+
+    const result = await syncEngine.syncNow();
+
+    expect(result.error).toBeTruthy();
+    expect(await outboxService.getOutboxCount()).toBeGreaterThan(0);
+  });
+
+  it('pushes repository updated_at from the edit time, not lastSyncedAt', async () => {
+    fake.state.useServerClock = false;
+    const saved = await repositoryRepository.save({
+      fullName: 'owner/repo',
+      owner: 'owner',
+      name: 'repo',
+      lastSyncedAt: Date.parse('2020-01-01T00:00:00.000Z'),
+      savedAt: 1700000000000
+    });
+
+    await syncEngine.syncNow();
+
+    const cloudRes = fake.tables.resources.find(r => r.id === saved.id);
+    expect(cloudRes.updated_at).toBe(new Date(saved.updatedAt).toISOString());
+  });
+
+  it('does not advance the pull cursor when a prompt fetch fails, and retries next cycle', async () => {
+    const remoteId = '77777777-7777-4777-8777-777777777777';
+    localStorage.setItem(`${LAST_PULLED_KEY}:user-1`, '2026-01-01T00:00:00.000Z');
+    fake.tables.resources = [{
+      id: remoteId, user_id: 'user-1', type: 'prompt', title: 'Remote prompt', fav: false,
+      is_deleted: false, created_at: '2025-12-31T00:00:00.000Z', updated_at: '2026-01-02T00:00:00.000Z'
+    }];
+    fake.tables.prompts = [{
+      resource_id: remoteId, user_id: 'user-1', legacy_id: 'x', category: 'General', model: 'Claude',
+      tags: [], uses: 0, current_version: 1, body: 'Body', notes: '', thumbnail: null, images: [],
+      presets: [], variable_config: null, linked_prompt_id: null, linked_repo_ids: [], history: []
+    }];
+    fake.failWith(({ table, action }) => table === 'prompts' && action === 'select');
+
+    const first = await syncEngine.syncNow();
+    expect(first.error).toBeTruthy();
+    expect(localStorage.getItem(`${LAST_PULLED_KEY}:user-1`)).toBe('2026-01-01T00:00:00.000Z');
+
+    fake.state.failures = [];
+    const second = await syncEngine.syncNow();
+    expect(second.error).toBeUndefined();
+    expect((await promptRepository.getAll())[0]?.title).toBe('Remote prompt');
+  });
+
+  it('keeps a conflict copy when a local repo edit conflicts with a remote change', async () => {
+    const saved = await repositoryRepository.save({
+      fullName: 'owner/conflict',
+      owner: 'owner',
+      name: 'conflict',
+      personalNotes: 'local edit',
+      lastSyncedAt: 1700000000000
+    });
+    const id = saved.id;
+    fake.failWith(({ table, action }) => table === 'repositories' && action === 'upsert');
+    localStorage.setItem(`${LAST_PULLED_KEY}:user-1`, '2026-01-01T00:00:00.000Z');
+    fake.tables.resources = [{
+      id, user_id: 'user-1', type: 'repo', title: 'owner/conflict', fav: false,
+      is_deleted: false, created_at: '2025-12-31T00:00:00.000Z', updated_at: '2026-01-02T00:00:00.000Z'
+    }];
+    fake.tables.repositories = [{
+      resource_id: id, user_id: 'user-1', owner: 'owner', name: 'conflict',
+      full_name: 'owner/conflict', canonical_url: 'https://github.com/owner/conflict',
+      description: 'remote desc', primary_language: 'JS', topics: [], stars: 5, forks: 1,
+      open_issues: 0, license: null, status: 'inbox', personal_notes: 'remote edit',
+      tags: [], is_pinned: false, default_branch: 'main'
+    }];
+
+    await syncEngine.syncNow();
+
+    const all = await repositoryRepository.getAll();
+    expect(all).toHaveLength(2);
+    expect(all.some(r => r.personalNotes === 'local edit')).toBe(true);
+    expect(all.some(r => r.tags?.includes('sync-conflict') && r.personalNotes?.includes('remote edit'))).toBe(true);
   });
 
   it('stores the pull cursor separate from the shared legacy key', async () => {
